@@ -1,0 +1,382 @@
+import React, { useMemo, useState } from 'react';
+import { CustomerShell } from '../components/CustomerShell';
+import { computeDeliveryShares, formatTimeRemaining, useRituals } from '../store/RitualsContext';
+import { CartItem, GroupParticipantItem, OfflinePaymentMode, StoreName } from '../types';
+
+type OrderFilter = 'all' | 'group' | 'individual';
+
+const TIMELINE_STAGES = [
+  'Pending Accept',
+  'Preparing',
+  'Ready for Pickup',
+  'Out for Delivery',
+  'Delivered · OTP verified',
+] as const;
+
+interface UnifiedOrderCard {
+  id: string;
+  type: 'group' | 'individual';
+  code: string;
+  statusLabel: string;
+  stageIndex: number;
+  statusVariant: 'open' | 'delivered';
+  dateLabel: string;
+  title: string;
+  summary: string;
+  meetingPoint: string;
+  offlinePaymentMode: OfflinePaymentMode;
+  itemsList: GroupParticipantItem[];
+  feeBreakdown: string;
+  amountLabel: string;
+  amountValue: number;
+  groupId?: string;
+  reorderItems?: CartItem[];
+  store: StoreName;
+}
+
+function mapGroupStatusToStage(status: string): number {
+  switch (status) {
+    case 'open':
+      return 0;
+    case 'preparing':
+      return 1;
+    case 'ready':
+      return 2;
+    case 'out_for_delivery':
+      return 3;
+    case 'delivered':
+      return 4;
+    default:
+      return 1;
+  }
+}
+
+function mapIndividualStatusToStage(status: string): number {
+  const idx = TIMELINE_STAGES.findIndex((s) => s.toLowerCase() === status.toLowerCase());
+  return idx >= 0 ? idx : 0;
+}
+
+export function OrderHistoryPage() {
+  const {
+    session,
+    groupOrders,
+    historicalGroupRuns,
+    individualOrders,
+    products,
+    navigate,
+    replaceCartWithItems,
+    now,
+  } = useRituals();
+
+  const [filter, setFilter] = useState<OrderFilter>('all');
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  const allCards = useMemo<UnifiedOrderCard[]>(() => {
+    const activeGroupCards: UnifiedOrderCard[] = groupOrders
+      .filter((g) => g.participants.some((p) => p.handle === session.handle))
+      .map((g) => {
+        const idx = g.participants.findIndex((p) => p.handle === session.handle);
+        const me = g.participants[idx];
+        const shares = computeDeliveryShares(g.deliveryFee, g.participants.length);
+        const myShare = shares[idx] ?? 0;
+        const myItemsTotal = me.items.reduce((s, i) => s + i.qty * i.price, 0);
+        const myDue = myItemsTotal + myShare;
+        const timer = formatTimeRemaining(g.deadlineAt, now);
+        const isDelivered = g.status === 'delivered';
+        const itemsText = me.items.map((i) => `${i.qty}× ${i.name}`).join(', ');
+
+        return {
+          id: g.id,
+          type: 'group',
+          code: g.code,
+          statusLabel: isDelivered
+            ? 'Delivered · OTP verified'
+            : g.status === 'open'
+            ? `OPEN · ${timer.shortLabel} left`
+            : g.status.replace(/_/g, ' ').toUpperCase(),
+          stageIndex: mapGroupStatusToStage(g.status),
+          statusVariant: isDelivered ? 'delivered' : 'open',
+          dateLabel: `Today, ${me.joinedAtLabel}`,
+          title: `${g.store} (Group Run)`,
+          summary: `${itemsText} · Meeting point: ${g.meetingPoint} · ${g.offlinePaymentMode}`,
+          meetingPoint: g.meetingPoint,
+          offlinePaymentMode: g.offlinePaymentMode,
+          itemsList: me.items,
+          feeBreakdown: `Delivery share ₹${myShare.toFixed(2)} (1/${g.participants.length} of ₹${g.deliveryFee}) · Platform fee snapshot ₹${g.platformFeeSnapshot}`,
+          amountLabel: isDelivered ? 'Total paid' : 'Your share',
+          amountValue: myDue,
+          groupId: g.id,
+          store: g.store,
+        };
+      });
+
+    const indivCards: UnifiedOrderCard[] = individualOrders.map((o) => {
+      const itemsText = o.items.map((i) => `${i.qty}× ${i.name}`).join(', ');
+      const matchedItems: CartItem[] = o.items.map((item) => {
+        const prod = products.find((p) => p.name === item.name);
+        return {
+          productId: prod?.id ?? `re-${item.name}`,
+          name: item.name,
+          price: item.price,
+          qty: item.qty,
+          store: prod?.store ?? o.store,
+        };
+      });
+
+      return {
+        id: o.id,
+        type: 'individual',
+        code: o.code,
+        statusLabel: o.status,
+        stageIndex: mapIndividualStatusToStage(o.status),
+        statusVariant: o.status.includes('Delivered') ? 'delivered' : 'open',
+        dateLabel: o.createdAtLabel,
+        title: `${o.store} (Individual)`,
+        summary: `${itemsText} · ${o.offlinePaymentMode} at ${o.meetingPoint}`,
+        meetingPoint: o.meetingPoint,
+        offlinePaymentMode: o.offlinePaymentMode,
+        itemsList: o.items,
+        feeBreakdown: `Items ₹${o.subtotal} + Additional fee ₹${o.platformFee} + Delivery ₹${o.deliveryFee}`,
+        amountLabel: o.status.includes('Delivered') ? 'Total paid' : 'Offline due',
+        amountValue: o.total,
+        reorderItems: matchedItems,
+        store: o.store,
+      };
+    });
+
+    const pastGroupCards: UnifiedOrderCard[] = historicalGroupRuns.map((h) => ({
+      id: h.id,
+      type: 'group',
+      code: h.code,
+      statusLabel: h.statusLabel,
+      stageIndex: 4,
+      statusVariant: 'delivered',
+      dateLabel: h.dateLabel,
+      title: `${h.store} (Group Run)`,
+      summary: h.summary,
+      meetingPoint: 'Sports Complex Gate',
+      offlinePaymentMode: h.offlinePaymentMode,
+      itemsList: h.reorderItems.map((r) => ({ name: r.name, qty: r.qty, price: r.price })),
+      feeBreakdown: 'Group delivery split ₹10.00 each (4 participants)',
+      amountLabel: 'Total paid',
+      amountValue: h.totalPaid,
+      reorderItems: h.reorderItems,
+      store: h.store,
+    }));
+
+    return [...activeGroupCards, ...indivCards, ...pastGroupCards];
+  }, [groupOrders, individualOrders, historicalGroupRuns, products, session.handle, now]);
+
+  const groupCount = allCards.filter((c) => c.type === 'group').length;
+  const indivCount = allCards.filter((c) => c.type === 'individual').length;
+  const filteredCards = allCards.filter((c) => filter === 'all' || c.type === filter);
+
+  return (
+    <CustomerShell activeNav="history" showCartBadge={false}>
+      <main className="flex-1 max-w-[1280px] w-full mx-auto px-gutter-md md:px-page-margin py-gutter-lg flex flex-col gap-gutter-lg">
+        <div className="flex flex-wrap items-center justify-between gap-gutter-md">
+          <div>
+            <h1 className="font-headline text-headline-lg text-light-on-surface">Order History</h1>
+            <p className="font-body text-body-md text-light-on-surface-variant">
+              Track active group runs, individual orders, status timelines, and completed OTP handoffs.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-gutter-xs bg-light-surface-container p-1 rounded-full border border-light-outline-variant">
+            <button
+              type="button"
+              onClick={() => setFilter('all')}
+              className={`px-4 py-1.5 rounded-full font-label text-label-sm whitespace-nowrap cursor-pointer ${
+                filter === 'all'
+                  ? 'bg-light-surface-container-lowest text-light-on-surface'
+                  : 'text-light-on-surface-variant'
+              }`}
+            >
+              All ({allCards.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilter('group')}
+              className={`px-4 py-1.5 rounded-full font-label text-label-sm whitespace-nowrap cursor-pointer ${
+                filter === 'group'
+                  ? 'bg-light-surface-container-lowest text-light-on-surface'
+                  : 'text-light-on-surface-variant'
+              }`}
+            >
+              Group ({groupCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilter('individual')}
+              className={`px-4 py-1.5 rounded-full font-label text-label-sm whitespace-nowrap cursor-pointer ${
+                filter === 'individual'
+                  ? 'bg-light-surface-container-lowest text-light-on-surface'
+                  : 'text-light-on-surface-variant'
+              }`}
+            >
+              Individual ({indivCount})
+            </button>
+          </div>
+        </div>
+
+        <section className="flex flex-col gap-gutter-md" aria-label="Orders">
+          {filteredCards.length === 0 ? (
+            <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-sm">
+              <span className="material-symbols-outlined text-headline-lg text-light-outline" aria-hidden="true">
+                receipt_long
+              </span>
+              <h2 className="font-title text-title-md text-light-on-surface">No orders in this category yet</h2>
+              <p className="font-body text-body-sm text-light-on-surface-variant">
+                Browse Campus Stores to place an individual order or join a follower group.
+              </p>
+              <button
+                type="button"
+                onClick={() => navigate('customer-home')}
+                className="mt-gutter-xs px-4 py-2 rounded-full bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
+              >
+                Browse Campus Stores
+              </button>
+            </div>
+          ) : (
+            filteredCards.map((order) => {
+              const isExpanded = expandedId === order.id;
+              return (
+                <article
+                  key={order.id}
+                  className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-md"
+                >
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md">
+                    <div className="flex flex-col gap-gutter-xs">
+                      <div className="flex flex-wrap items-center gap-gutter-sm">
+                        <span
+                          className={`font-mono text-mono-sm ${
+                            order.statusVariant === 'open' ? 'text-light-primary' : 'text-light-on-surface-variant'
+                          }`}
+                        >
+                          {order.code}
+                        </span>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full font-label text-label-sm ${
+                            order.statusVariant === 'open'
+                              ? 'bg-success-container text-on-success-container'
+                              : 'bg-light-surface-container text-light-on-surface'
+                          }`}
+                        >
+                          {order.statusLabel}
+                        </span>
+                        <span className="font-body text-body-sm text-light-on-surface-variant">{order.dateLabel}</span>
+                      </div>
+
+                      <h2 className="font-title text-title-lg text-light-on-surface">{order.title}</h2>
+                      <p className="font-body text-body-sm text-light-on-surface-variant">{order.summary}</p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-gutter-sm shrink-0">
+                      <div className="text-right mr-gutter-xs">
+                        <span className="font-label text-label-sm text-light-on-surface-variant block">
+                          {order.amountLabel}
+                        </span>
+                        <span className="font-mono text-mono-md text-light-on-surface tabular-nums">
+                          ₹{order.amountValue.toFixed(2)}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setExpandedId(isExpanded ? null : order.id)}
+                        className="px-3.5 py-2 rounded-full border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:bg-light-surface-container-low whitespace-nowrap cursor-pointer"
+                      >
+                        {isExpanded ? 'Hide timeline' : 'Order details'}
+                      </button>
+
+                      {order.groupId ? (
+                        <button
+                          type="button"
+                          onClick={() => navigate('group-detail', { groupId: order.groupId })}
+                          className="px-4 py-2 rounded-full bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container transition-colors duration-state-change whitespace-nowrap cursor-pointer"
+                        >
+                          View live group
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (order.reorderItems) {
+                              replaceCartWithItems(order.reorderItems, order.reorderItems[0]?.store ?? order.store);
+                            } else {
+                              navigate('customer-home');
+                            }
+                          }}
+                          className="px-4 py-2 rounded-full border border-light-outline-variant text-light-primary font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change whitespace-nowrap cursor-pointer"
+                        >
+                          Reorder
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Expandable Status Timeline & Fee Breakdown (FR-HIS-01) */}
+                  {isExpanded && (
+                    <div className="pt-gutter-md border-t border-light-outline-variant bg-light-surface-container-low rounded-DEFAULT p-gutter-md flex flex-col gap-gutter-md">
+                      <div>
+                        <span className="font-label text-label-sm text-light-on-surface-variant block mb-gutter-xs">
+                          Fulfilment timeline
+                        </span>
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-gutter-xs">
+                          {TIMELINE_STAGES.map((stage, idx) => {
+                            const reached = idx <= order.stageIndex;
+                            return (
+                              <div
+                                key={stage}
+                                className={`px-2.5 py-2 rounded-DEFAULT border font-label text-[11px] flex items-center gap-1.5 ${
+                                  reached
+                                    ? 'bg-success-container text-on-success-container border-transparent'
+                                    : 'bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant'
+                                }`}
+                              >
+                                <span className="material-symbols-outlined text-label-md shrink-0" aria-hidden="true">
+                                  {reached ? 'check_circle' : 'radio_button_unchecked'}
+                                </span>
+                                <span>{stage}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md font-body text-body-sm">
+                        <div>
+                          <span className="font-label text-label-sm text-light-on-surface-variant block mb-1">
+                            Itemized breakdown
+                          </span>
+                          <ul className="flex flex-col gap-1">
+                            {order.itemsList.map((it, idx) => (
+                              <li key={`${it.name}-${idx}`} className="flex justify-between">
+                                <span>
+                                  {it.qty}× {it.name}
+                                </span>
+                                <span className="font-mono tabular-nums">₹{(it.qty * it.price).toFixed(2)}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <span className="font-label text-label-sm text-light-on-surface-variant block">
+                            Payment &amp; Charges Snapshot
+                          </span>
+                          <span className="text-light-on-surface">Mode: {order.offlinePaymentMode}</span>
+                          <span className="text-light-on-surface">Handoff: {order.meetingPoint}</span>
+                          <span className="text-light-on-surface-variant tabular-nums">{order.feeBreakdown}</span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </article>
+              );
+            })
+          )}
+        </section>
+      </main>
+    </CustomerShell>
+  );
+}

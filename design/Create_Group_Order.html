@@ -1,0 +1,334 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rituals — Create Group Order</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="032227a9ce7d4044===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#146C2E',
+        'on-success': '#FFFFFF',
+        'success-container': '#C4EED0',
+        'on-success-container': '#072711',
+        'warning': '#8C5000',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFE0B2',
+        'on-warning-container': '#2D1600',
+        'light-primary': '#0036B1',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1E4DD8',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#7F5700',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FEB316',
+        'light-on-secondary-container': '#281900',
+        'light-tertiary': '#7E2500',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#A63300',
+        'light-on-tertiary-container': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#410002',
+        'light-background': '#FBF8FF',
+        'light-on-background': '#1A1B23',
+        'light-surface': '#FBF8FF',
+        'light-surface-dim': '#D9D9E5',
+        'light-surface-bright': '#FBF8FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F3F2FE',
+        'light-surface-container': '#EDEDF9',
+        'light-surface-container-high': '#E8E7F3',
+        'light-surface-container-highest': '#E2E1ED',
+        'light-on-surface': '#1A1B23',
+        'light-surface-variant': '#E0E1F4',
+        'light-on-surface-variant': '#434655',
+        'light-outline': '#747686',
+        'light-outline-variant': '#C4C5D7',
+        'light-inverse-surface': '#2F3039',
+        'light-inverse-on-surface': '#F0F0FB',
+        'light-inverse-primary': '#B7C4FF',
+        'dark-primary': '#B7C4FF',
+        'dark-on-primary': '#002583',
+        'dark-primary-container': '#1E4DD8',
+        'dark-on-primary-container': '#FFFFFF',
+        'dark-secondary': '#FFC970',
+        'dark-on-secondary': '#432C00',
+        'dark-secondary-container': '#F1A800',
+        'dark-on-secondary-container': '#281900',
+        'dark-tertiary': '#FFB59D',
+        'dark-on-tertiary': '#5D1900',
+        'dark-tertiary-container': '#A63300',
+        'dark-on-tertiary-container': '#FFFFFF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#11131B',
+        'dark-on-background': '#E2E1ED',
+        'dark-surface': '#11131B',
+        'dark-surface-dim': '#11131B',
+        'dark-surface-bright': '#373942',
+        'dark-surface-container-lowest': '#0C0E16',
+        'dark-surface-container-low': '#1A1B23',
+        'dark-surface-container': '#1E1F27',
+        'dark-surface-container-high': '#282932',
+        'dark-surface-container-highest': '#33343D',
+        'dark-on-surface': '#E2E1ED',
+        'dark-surface-variant': '#434655',
+        'dark-on-surface-variant': '#C4C5D7',
+        'dark-outline': '#8E90A0',
+        'dark-outline-variant': '#434655',
+        'dark-inverse-surface': '#E2E1ED',
+        'dark-inverse-on-surface': '#2F3039',
+        'dark-inverse-primary': '#2350DB',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Rubik"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '800' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-lg': ['24px', { lineHeight: '32px', letterSpacing: '2px', fontWeight: '700' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&amp;family=Rubik:wght@400;500&amp;family=Spline+Sans+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col">
+
+    <!-- Shared Customer Shell Header -->
+    <header class="sticky top-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant">
+      <div class="max-w-[1280px] mx-auto px-gutter-md md:px-page-margin h-16 flex items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-xl">
+          <a href="../customer-home/CustomerHome.html" class="flex items-center gap-gutter-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary rounded-DEFAULT">
+            <span class="w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-title-md">R</span>
+            <span class="font-headline text-title-lg text-light-on-surface" data-design-text-token="title-lg">Rituals</span>
+          </a>
+
+          <nav aria-label="Primary" class="hidden md:flex items-center gap-gutter-xs">
+            <a href="../customer-home/CustomerHome.html" class="px-4 py-2 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+              <span data-design-text-token="label-lg">Browse</span>
+            </a>
+            <a href="../group-order-detail/GroupOrderDetail.html" aria-current="page" class="px-4 py-2 rounded-full bg-light-surface-container text-light-primary font-label text-label-lg transition-colors duration-state-change">
+              <span data-design-text-token="label-lg">Group Orders</span>
+            </a>
+            <a href="../customer-orders/OrderHistory.html" class="px-4 py-2 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+              <span data-design-text-token="label-lg">Order History</span>
+            </a>
+            <a href="../customer-following/FollowingProfile.html" class="px-4 py-2 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+              <span data-design-text-token="label-lg">Following</span>
+            </a>
+          </nav>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm">
+          <a href="../customer-following/FollowingProfile.html" class="hidden sm:flex items-center gap-gutter-xs px-3 py-1.5 rounded-full bg-light-surface-container-low border border-light-outline-variant hover:border-light-primary">
+            <span class="material-symbols-outlined text-light-primary text-title-md" aria-hidden="true">person</span>
+            <span class="font-mono text-mono-sm text-light-on-surface" data-design-text-token="mono-sm">@ananya_24</span>
+          </a>
+          <a href="../auth-login/Login.html" class="px-3.5 py-2 rounded-full border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low">
+            <span data-design-text-token="label-md">Switch role</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-[1280px] w-full mx-auto px-gutter-md md:px-page-margin py-gutter-lg flex flex-col gap-gutter-lg">
+
+      <div>
+        <a href="../customer-home/CustomerHome.html" class="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-primary hover:underline mb-gutter-sm">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+          <span data-design-text-token="label-md">Back to Campus Stores</span>
+        </a>
+        <h1 class="font-headline text-headline-lg text-light-on-surface" data-design-text-token="headline-lg">
+          Start a Group Order
+        </h1>
+        <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+          Set a joining deadline and one common meeting point. Only your followers will be notified.
+        </p>
+      </div>
+
+      <form onsubmit="createGroupOrder(event)" class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+
+        <!-- Left 7 Cols: Configuration -->
+        <section class="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+          <h2 class="font-headline text-title-lg text-light-on-surface" data-design-text-token="title-lg">Group Details</h2>
+
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Selected store</span>
+            <select id="group-store" class="w-full rounded-DEFAULT bg-light-surface-container-lowest border border-light-outline-variant px-3.5 py-2.5 font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+              <option value="Canteen Express">Canteen Express (Delivery ₹40)</option>
+              <option value="Juice &amp; Fruit Bar">Juice &amp; Fruit Bar (Delivery ₹40)</option>
+              <option value="Campus Mart">Campus Mart (Delivery ₹30)</option>
+            </select>
+          </div>
+
+          <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Common meeting point</span>
+            <input id="meeting-point" type="text" required value="Admin Block Arch" placeholder="e.g., Admin Block Arch, Main Gate Security" class="w-full rounded-DEFAULT bg-light-surface-container-lowest border border-light-outline-variant px-3.5 py-2.5 font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">All group items are delivered together to this single campus spot.</span>
+          </label>
+
+          <!-- Quick Campus Preset Chips -->
+          <div class="flex flex-wrap items-center gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant mr-1" data-design-text-token="label-sm">Presets:</span>
+            <button type="button" onclick="setMeetingPoint(&#39;Admin Block Arch&#39;)" class="px-3 py-1 rounded-full bg-light-surface-container text-light-on-surface font-label text-label-sm hover:bg-light-surface-container-high">Admin Block Arch</button>
+            <button type="button" onclick="setMeetingPoint(&#39;Main Gate Security Booth&#39;)" class="px-3 py-1 rounded-full bg-light-surface-container text-light-on-surface font-label text-label-sm hover:bg-light-surface-container-high">Main Gate Security Booth</button>
+            <button type="button" onclick="setMeetingPoint(&#39;Sports Complex Gate&#39;)" class="px-3 py-1 rounded-full bg-light-surface-container text-light-on-surface font-label text-label-sm hover:bg-light-surface-container-high">Sports Complex Gate</button>
+          </div>
+
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Join window duration</span>
+            <div class="grid grid-cols-3 gap-gutter-sm">
+              <button type="button" onclick="setWindow(10, this)" class="window-btn px-4 py-2.5 rounded-DEFAULT border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-sm text-light-on-surface">10 mins</button>
+              <button type="button" onclick="setWindow(15, this)" class="window-btn px-4 py-2.5 rounded-DEFAULT border-2 border-light-primary bg-light-surface-container-low font-mono text-mono-sm text-light-primary">15 mins</button>
+              <button type="button" onclick="setWindow(30, this)" class="window-btn px-4 py-2.5 rounded-DEFAULT border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-sm text-light-on-surface">30 mins</button>
+            </div>
+            <span id="deadline-preview" class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Backend will automatically close joins after 15 minutes.</span>
+          </div>
+
+          <div class="bg-light-surface-container-low rounded-DEFAULT p-gutter-md flex items-start gap-gutter-sm">
+            <span class="material-symbols-outlined text-light-primary text-title-lg shrink-0" aria-hidden="true">notifications_active</span>
+            <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">
+              <strong class="font-medium text-light-on-surface">12 followers</strong> will receive an instant Socket.IO alert. Non-followers are never notified.
+            </p>
+          </div>
+        </section>
+
+        <!-- Right 5 Cols: Host Items & Launch CTA -->
+        <aside class="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+          <h2 class="font-headline text-title-lg text-light-on-surface" data-design-text-token="title-lg">Your Host Items</h2>
+
+          <ul class="flex flex-col gap-gutter-sm divide-y divide-light-outline-variant">
+            <li class="pt-gutter-xs flex items-center justify-between">
+              <div>
+                <p class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">1× Masala Bun &amp; Chai</p>
+                <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Canteen Express</span>
+              </div>
+              <span class="font-mono text-mono-md text-light-on-surface tabular-nums" data-design-text-token="mono-md">₹45.00</span>
+            </li>
+            <li class="pt-gutter-sm flex items-center justify-between">
+              <div>
+                <p class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">1× Peri-Peri Fries</p>
+                <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Canteen Express</span>
+              </div>
+              <span class="font-mono text-mono-md text-light-on-surface tabular-nums" data-design-text-token="mono-md">₹85.00</span>
+            </li>
+          </ul>
+
+          <div class="pt-gutter-sm border-t border-light-outline-variant flex flex-col gap-gutter-xs font-body text-body-sm text-light-on-surface-variant">
+            <div class="flex items-center justify-between">
+              <span data-design-text-token="body-sm">Your items subtotal</span>
+              <span class="font-mono text-mono-sm text-light-on-surface tabular-nums" data-design-text-token="mono-sm">₹130.00</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span data-design-text-token="body-sm">Platform fee (Admin)</span>
+              <span class="font-mono text-mono-sm text-light-on-surface tabular-nums" data-design-text-token="mono-sm">₹5.00</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span data-design-text-token="body-sm">Delivery fee (split equally as friends join)</span>
+              <span class="font-mono text-mono-sm text-light-primary tabular-nums" data-design-text-token="mono-sm">₹40.00 max</span>
+            </div>
+          </div>
+
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="submit" class="w-full inline-flex items-center justify-center gap-gutter-sm px-6 py-3 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-lg transition-opacity duration-state-change hover:opacity-90">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">rocket_launch</span>
+            <span data-design-text-token="label-lg">Open group &amp; notify followers</span>
+          </button>
+        </aside>
+
+      </form>
+    </main>
+
+    <!-- Shared Customer Footer -->
+    <footer class="border-t border-light-outline-variant bg-light-surface-container-lowest mt-section">
+      <div class="max-w-[1280px] mx-auto px-gutter-md md:px-page-margin py-gutter-md flex flex-col sm:flex-row items-center justify-between gap-gutter-sm text-body-sm text-light-on-surface-variant">
+        <span data-design-text-token="body-sm">Rituals Campus Pilot · Offline payment at common meeting point</span>
+        <span class="font-mono text-mono-sm" data-design-text-token="mono-sm">INR (₹) · Followers-only group alerts</span>
+      </div>
+    </footer>
+
+  </div>
+
+  <script>
+    function setMeetingPoint(point) {
+      document.getElementById('meeting-point').value = point;
+    }
+
+    function setWindow(mins, btn) {
+      document.querySelectorAll('.window-btn').forEach(b => {
+        b.className = 'window-btn px-4 py-2.5 rounded-DEFAULT border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-sm text-light-on-surface';
+      });
+      btn.className = 'window-btn px-4 py-2.5 rounded-DEFAULT border-2 border-light-primary bg-light-surface-container-low font-mono text-mono-sm text-light-primary';
+      document.getElementById('deadline-preview').textContent = `Backend will automatically close joins after ${mins} minutes.`;
+    }
+
+    function createGroupOrder(e) {
+      e.preventDefault();
+      window.location.href = '../group-order-detail/GroupOrderDetail.html';
+    }
+  </script>
+
+
+</body></html>
