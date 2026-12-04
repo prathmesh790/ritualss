@@ -1,45 +1,30 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { PartnerHeader } from '../components/PartnerHeader';
 import { useRituals } from '../store/RitualsContext';
 
 export function DeliveryBoyPage() {
   const {
     session,
-    deliveryStaff,
     deliveryAssignments,
     updateDeliveryStatus,
     verifyDeliveryOtp,
   } = useRituals();
 
-  const matchedDriver = useMemo(() => {
-    const cleanEmail = session.email.toLowerCase();
-    return (
-      deliveryStaff.find((s) => s.email.toLowerCase() === cleanEmail) ??
-      deliveryStaff[0]
-    );
-  }, [deliveryStaff, session.email]);
-
-  const [selectedDriverId, setSelectedDriverId] = useState<string>(matchedDriver?.id ?? 'staff-vikram');
   const [activeTab, setActiveTab] = useState<'assigned' | 'history'>('assigned');
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
   const [feedbackMap, setFeedbackMap] = useState<Record<string, { ok: boolean; message: string }>>({});
 
-  const driverScopedAssignments = useMemo(
-    () => deliveryAssignments.filter((d) => d.deliveryBoyId === selectedDriverId),
-    [deliveryAssignments, selectedDriverId]
-  );
+  const activeDeliveries = deliveryAssignments.filter((d) => d.status !== 'Delivered · OTP Verified');
+  const completedDeliveries = deliveryAssignments.filter((d) => d.status === 'Delivered · OTP Verified');
 
-  const activeDeliveries = driverScopedAssignments.filter((d) => d.status !== 'Delivered · OTP Verified');
-  const completedDeliveries = driverScopedAssignments.filter((d) => d.status === 'Delivered · OTP Verified');
-
-  const handleStatusStep = (assignmentId: string, nextStatus: 'Picked Up' | 'Out for Delivery') => {
-    const res = updateDeliveryStatus(assignmentId, nextStatus);
+  const handleStatusStep = async (assignmentId: string, nextStatus: 'Picked Up' | 'Out for Delivery') => {
+    const res = await updateDeliveryStatus(assignmentId, nextStatus);
     setFeedbackMap((prev) => ({ ...prev, [assignmentId]: res }));
   };
 
-  const handleVerify = (e: React.FormEvent, assignmentId: string) => {
+  const handleVerify = async (e: React.FormEvent, assignmentId: string) => {
     e.preventDefault();
-    const res = verifyDeliveryOtp(assignmentId, otpInputs[assignmentId] ?? '');
+    const res = await verifyDeliveryOtp(assignmentId, otpInputs[assignmentId] ?? '');
     setFeedbackMap((prev) => ({ ...prev, [assignmentId]: res }));
   };
 
@@ -47,7 +32,7 @@ export function DeliveryBoyPage() {
     <div className="min-h-screen flex flex-col bg-light-surface text-light-on-surface">
       <PartnerHeader
         brandTitle="Rituals · Delivery"
-        badgeText={deliveryStaff.find((s) => s.id === selectedDriverId)?.handle}
+        badgeText={session.handle}
         email={session.email || 'delivery@rituals.local'}
       />
 
@@ -61,23 +46,6 @@ export function DeliveryBoyPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-gutter-sm">
-            {deliveryStaff.length > 1 && (
-              <label className="flex items-center gap-gutter-xs">
-                <span className="font-label text-label-sm text-light-on-surface-variant">Driver account:</span>
-                <select
-                  value={selectedDriverId}
-                  onChange={(e) => setSelectedDriverId(e.target.value)}
-                  className="rounded-full border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-1.5 font-label text-label-sm focus:border-light-primary focus:outline-none"
-                >
-                  {deliveryStaff.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({s.handle})
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-
             <div className="flex items-center gap-gutter-xs bg-light-surface-container p-1 rounded-full border border-light-outline-variant">
               <button
                 type="button"
@@ -119,7 +87,6 @@ export function DeliveryBoyPage() {
               ) : (
                 activeDeliveries.map((assignment) => {
                   const feedback = feedbackMap[assignment.id];
-                  const isFirstDemo = assignment.id === 'del-219';
 
                   return (
                     <section
@@ -207,7 +174,7 @@ export function DeliveryBoyPage() {
                                 htmlFor={`otp-input-${assignment.id}`}
                                 className="font-label text-label-md text-light-on-surface"
                               >
-                                Enter Host Delivery OTP {isFirstDemo ? '(demo host code: 4829)' : `(demo: ${assignment.otp})`}
+                                Enter Host Delivery OTP
                               </label>
                               <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
                                 Attempts: {assignment.failedAttempts}/3

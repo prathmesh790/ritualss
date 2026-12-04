@@ -12,6 +12,7 @@ export function CreateGroupOrderPage() {
     products,
     activeStore,
     cart,
+    followersCount,
     addToCart,
     updateCartQty,
     getStoreDeliveryFee,
@@ -51,7 +52,7 @@ export function CreateGroupOrderPage() {
   const subtotal = itemsToDisplay.reduce((s, i) => s + i.price * i.qty, 0);
   const deliveryFee = getStoreDeliveryFee(store);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
     const parsedMinutes = Number(customMinutes);
@@ -59,7 +60,7 @@ export function CreateGroupOrderPage() {
       setFormError('Join deadline must be at least 1 minute in the future.');
       return;
     }
-    const res = createGroupOrder({
+    const res = await createGroupOrder({
       store,
       meetingPoint,
       windowMinutes: parsedMinutes,
@@ -217,7 +218,7 @@ export function CreateGroupOrderPage() {
                 notifications_active
               </span>
               <p className="font-body text-body-sm text-light-on-surface-variant">
-                <strong className="font-medium text-light-on-surface">12 followers</strong> will receive an instant live
+                <strong className="font-medium text-light-on-surface">{followersCount} followers</strong> will receive an instant live
                 alert when this group opens. Non-followers are never notified.
               </p>
             </div>

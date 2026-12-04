@@ -82,14 +82,27 @@ function UnauthorizedView({ requiredRoles, currentRole }: { requiredRoles: UserR
 }
 
 function AppRouter() {
-  const { route, session } = useRituals();
+  const { route, session, authReady } = useRituals();
 
   useEffect(() => {
     document.title = ROUTE_TITLES[route] ?? 'Rituals';
   }, [route]);
 
+  if (!authReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-light-surface text-light-on-surface-variant font-body text-body-md">
+        Loading Rituals...
+      </div>
+    );
+  }
+
+  const protectedUnauthenticated = route !== 'customer-home' && route !== 'login' && route !== 'register' && !session.authenticated;
+  if (protectedUnauthenticated) {
+    return <LoginPage />;
+  }
+
   const allowedRoles = ROUTE_ALLOWED_ROLES[route];
-  if (allowedRoles && !allowedRoles.includes(session.role)) {
+  if (allowedRoles && session.authenticated && !allowedRoles.includes(session.role)) {
     return <UnauthorizedView requiredRoles={allowedRoles} currentRole={session.role} />;
   }
 

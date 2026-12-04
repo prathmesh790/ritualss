@@ -2,22 +2,20 @@ import React, { useEffect, useState } from 'react';
 import { useRituals } from '../store/RitualsContext';
 
 const MAX_RESENDS = 3;
-const MAX_OTP_ATTEMPTS = 3;
 
 export function RegisterPage() {
-  const { navigate, registerCustomer, checkRegistrationConflict } = useRituals();
+  const { navigate, requestRegistrationOtp, resendRegistrationOtp, verifyRegistrationOtp } = useRituals();
   const [step, setStep] = useState<'details' | 'otp'>('details');
-  const [fullName, setFullName] = useState('Aarav Mehta');
-  const [publicId, setPublicId] = useState('@aarav_26');
-  const [email, setEmail] = useState('aarav.mehta@college.edu');
-  const [password, setPassword] = useState('CampusPass#26');
+  const [fullName, setFullName] = useState('');
+  const [publicId, setPublicId] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [detailsError, setDetailsError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [otpInput, setOtpInput] = useState('592814');
-  const [expectedOtp, setExpectedOtp] = useState('592814');
+  const [otpInput, setOtpInput] = useState('');
   const [otpExpiresInSec, setOtpExpiresInSec] = useState(600);
   const [resendCount, setResendCount] = useState(0);
-  const [failedAttempts, setFailedAttempts] = useState(0);
   const [otpError, setOtpError] = useState<string | null>(null);
   const [otpNotice, setOtpNotice] = useState<string | null>(null);
   const [verified, setVerified] = useState(false);
@@ -30,7 +28,7 @@ export function RegisterPage() {
     return () => window.clearInterval(id);
   }, [step, verified]);
 
-  const handleDetailsSubmit = (e: React.FormEvent) => {
+  const handleDetailsSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setDetailsError(null);
 
@@ -42,40 +40,55 @@ export function RegisterPage() {
       setDetailsError('Public User ID must be at least 3 characters.');
       return;
     }
+    if (!email.trim() || !email.includes('@')) {
+      setDetailsError('Please enter a valid email address.');
+      return;
+    }
     if (password.trim().length < 6) {
       setDetailsError('Password must be at least 6 characters.');
       return;
     }
 
-    const conflict = checkRegistrationConflict(email, publicId);
-    if (conflict) {
-      setDetailsError(conflict);
+    setIsSubmitting(true);
+    const res = await requestRegistrationOtp({
+      name: fullName.trim(),
+      handle: publicId.trim(),
+      email: email.trim(),
+      password,
+    });
+    setIsSubmitting(false);
+
+    if (!res.ok) {
+      setDetailsError(res.error || 'Could not send verification OTP.');
       return;
     }
 
-    const freshOtp = String(Math.floor(100000 + Math.random() * 900000));
-    setExpectedOtp(freshOtp);
-    setOtpInput(freshOtp);
-    setOtpExpiresInSec(600);
-    setFailedAttempts(0);
+    setOtpInput('');
+    setOtpExpiresInSec(res.expiresInSeconds ?? 600);
+    setResendCount(0);
     setOtpError(null);
-    setOtpNotice(`Verification OTP ${freshOtp} dispatched to ${email.trim()}.`);
+    setOtpNotice(`A 6-digit verification OTP has been emailed to ${email.trim()}.`);
     setStep('otp');
   };
 
-  const handleResend = () => {
-    if (resendCount >= MAX_RESENDS) return;
-    const freshOtp = String(Math.floor(100000 + Math.random() * 900000));
-    setExpectedOtp(freshOtp);
-    setOtpInput(freshOtp);
-    setOtpExpiresInSec(600);
-    setFailedAttempts(0);
-    setResendCount((c) => c + 1);
+  const handleResend = async () => {
+    if (resendCount >= MAX_RESENDS || isSubmitting) return;
+    setIsSubmitting(true);
     setOtpError(null);
-    setOtpNotice(`New OTP ${freshOtp} sent (${MAX_RESENDS - (resendCount + 1)} resends remaining).`);
+    const res = await resendRegistrationOtp(email.trim());
+    setIsSubmitting(false);
+
+    if (!res.ok) {
+      setOtpError(res.error || 'Could not resend OTP.');
+      return;
+    }
+
+    setOtpExpiresInSec(600);
+    setResendCount((c) => c + 1);
+    setOtpNotice(`New OTP sent (${res.resendsRemaining ?? Math.max(0, MAX_RESENDS - (resendCount + 1))} resends remaining).`);
   };
 
-  const handleVerifyOtp = (e: React.FormEvent) => {
+  const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setOtpError(null);
 
@@ -83,25 +96,24 @@ export function RegisterPage() {
       setOtpError('This OTP has expired. Please request a fresh OTP using Resend OTP.');
       return;
     }
-    if (failedAttempts >= MAX_OTP_ATTEMPTS) {
-      setOtpError('Maximum OTP verification attempts exceeded. Request a new OTP to continue.');
+    if (!/^\d{6}$/.test(otpInput.trim())) {
+      setOtpError('Please enter the 6-digit numeric OTP from your email.');
       return;
     }
-    if (otpInput.trim() !== expectedOtp) {
-      const next = failedAttempts + 1;
-      setFailedAttempts(next);
-      setOtpError(`Invalid OTP (${next}/${MAX_OTP_ATTEMPTS} attempts). Expected ${expectedOtp} in demo mode.`);
+
+    setIsSubmitting(true);
+    const res = await verifyRegistrationOtp({
+      email: email.trim(),
+      otp: otpInput.trim(),
+    });
+    setIsSubmitting(false);
+
+    if (!res.ok) {
+      setOtpError(res.error || 'OTP verification failed.');
       return;
     }
 
     setVerified(true);
-    window.setTimeout(() => {
-      const res = registerCustomer(fullName, publicId, email);
-      if (!res.ok) {
-        setVerified(false);
-        setOtpError(res.error || 'Could not complete registration.');
-      }
-    }, 450);
   };
 
   const minsLeft = Math.floor(otpExpiresInSec / 60);
@@ -109,7 +121,6 @@ export function RegisterPage() {
 
   return (
     <div className="min-h-screen flex flex-col justify-between p-gutter-md md:p-page-margin bg-light-surface">
-      {/* Minimal Auth Header */}
       <header className="max-w-[1280px] w-full mx-auto flex items-center justify-between gap-gutter-md">
         <button
           type="button"
@@ -130,10 +141,8 @@ export function RegisterPage() {
         </button>
       </header>
 
-      {/* Centered Registration / OTP Card */}
       <main className="w-full max-w-md mx-auto my-gutter-xl">
         <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-lg">
-          {/* Step Indicator */}
           <div className="flex items-center gap-gutter-sm">
             <span
               className={`px-3 py-1 rounded-full font-label text-label-sm whitespace-nowrap ${
@@ -232,9 +241,10 @@ export function RegisterPage() {
 
                 <button
                   type="submit"
-                  className="w-full inline-flex items-center justify-center gap-gutter-sm px-6 py-3 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change hover:bg-light-primary-container cursor-pointer"
+                  disabled={isSubmitting}
+                  className="w-full inline-flex items-center justify-center gap-gutter-sm px-6 py-3 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change hover:bg-light-primary-container disabled:opacity-60 cursor-pointer"
                 >
-                  Send verification OTP
+                  {isSubmitting ? 'Sending OTP...' : 'Send verification OTP'}
                 </button>
               </form>
             </section>
@@ -270,6 +280,7 @@ export function RegisterPage() {
                     required
                     value={otpInput}
                     onChange={(e) => setOtpInput(e.target.value)}
+                    placeholder="000000"
                     className="w-full text-center tracking-widest rounded-DEFAULT bg-light-surface-container-low border border-light-outline-variant px-4 py-3 font-mono text-mono-lg text-light-primary tabular-nums focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
                   />
                 </label>
@@ -291,10 +302,10 @@ export function RegisterPage() {
 
                 <button
                   type="submit"
-                  disabled={verified}
+                  disabled={verified || isSubmitting}
                   className="w-full inline-flex items-center justify-center gap-gutter-sm px-6 py-3 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change hover:bg-light-primary-container disabled:opacity-60 cursor-pointer"
                 >
-                  Verify &amp; continue
+                  {isSubmitting ? 'Verifying...' : 'Verify & continue'}
                 </button>
 
                 <div className="flex items-center justify-between pt-gutter-xs">
@@ -307,7 +318,7 @@ export function RegisterPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={resendCount >= MAX_RESENDS || verified}
+                    disabled={resendCount >= MAX_RESENDS || verified || isSubmitting}
                     onClick={handleResend}
                     className="font-label text-label-sm text-light-primary hover:underline disabled:text-light-on-surface-variant disabled:no-underline cursor-pointer"
                   >

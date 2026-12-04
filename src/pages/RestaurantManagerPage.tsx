@@ -15,6 +15,7 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 export function RestaurantManagerPage() {
   const {
     session,
+    assignedRestaurant: contextAssignedRestaurant,
     restaurants,
     deliveryStaff,
     restaurantOrders,
@@ -26,15 +27,16 @@ export function RestaurantManagerPage() {
   } = useRituals();
 
   const assignedRestaurant = useMemo(() => {
+    if (contextAssignedRestaurant) return contextAssignedRestaurant;
     const cleanEmail = session.email.toLowerCase();
     return (
       restaurants.find((r) => r.managerEmail.toLowerCase() === cleanEmail) ??
-      restaurants.find((r) => r.name === 'Canteen Express') ??
-      restaurants[0]
+      restaurants[0] ??
+      null
     );
-  }, [restaurants, session.email]);
+  }, [contextAssignedRestaurant, restaurants, session.email]);
 
-  const storeName = assignedRestaurant?.name ?? 'Canteen Express';
+  const storeName = assignedRestaurant?.name ?? 'Assigned Restaurant';
 
   const [activeTab, setActiveTab] = useState<'orders' | 'menu' | 'profile'>('orders');
   const [selectedStaffByOrder, setSelectedStaffByOrder] = useState<Record<string, string>>({});
@@ -43,7 +45,7 @@ export function RestaurantManagerPage() {
   const [newProdName, setNewProdName] = useState('');
   const [newProdPrice, setNewProdPrice] = useState('');
   const [newProdDesc, setNewProdDesc] = useState('');
-  const [newProdImageUrl, setNewProdImageUrl] = useState<string | undefined>(undefined);
+  const [newProdImageFile, setNewProdImageFile] = useState<File | undefined>(undefined);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
 
@@ -53,7 +55,7 @@ export function RestaurantManagerPage() {
   const [editPrice, setEditPrice] = useState('');
   const [editDesc, setEditDesc] = useState('');
   const [editAvailable, setEditAvailable] = useState(true);
-  const [editImageUrl, setEditImageUrl] = useState<string | undefined>(undefined);
+  const [editImageFile, setEditImageFile] = useState<File | undefined>(undefined);
   const [editError, setEditError] = useState<string | null>(null);
 
   const storeOrders = useMemo(
@@ -68,9 +70,9 @@ export function RestaurantManagerPage() {
 
   const activeDrivers = useMemo(() => deliveryStaff.filter((s) => s.active), [deliveryStaff]);
 
-  const validateAndReadImage = (
+  const validateImageFile = (
     file: File | undefined,
-    onLoaded: (dataUrl: string | undefined) => void,
+    onLoaded: (selected: File | undefined) => void,
     onError: (msg: string | null) => void
   ) => {
     onError(null);
@@ -86,16 +88,10 @@ export function RestaurantManagerPage() {
       onError('Image exceeds the 2 MB upload limit. Please select a smaller file.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        onLoaded(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    onLoaded(file);
   };
 
-  const handleAddProduct = (e: React.FormEvent) => {
+  const handleAddProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     setUploadError(null);
     const priceNum = Number(newProdPrice);
@@ -108,18 +104,21 @@ export function RestaurantManagerPage() {
       return;
     }
 
-    addProduct({
+    const res = await addProduct({
       name: newProdName,
       price: priceNum,
-      store: storeName,
       description: newProdDesc,
-      imageUrl: newProdImageUrl,
+      imageFile: newProdImageFile,
     });
+    if (!res.ok) {
+      setUploadError(res.error || 'Failed to add product.');
+      return;
+    }
+    setUploadSuccess(`Added "${newProdName.trim()}" to ${storeName}.`);
     setNewProdName('');
     setNewProdPrice('');
     setNewProdDesc('');
-    setNewProdImageUrl(undefined);
-    setUploadSuccess(`Added "${newProdName.trim()}" to ${storeName}.`);
+    setNewProdImageFile(undefined);
     window.setTimeout(() => setUploadSuccess(null), 3000);
     const fileInput = document.getElementById('rest-prod-file') as HTMLInputElement | null;
     if (fileInput) fileInput.value = '';
@@ -131,11 +130,11 @@ export function RestaurantManagerPage() {
     setEditPrice(String(product.price));
     setEditDesc(product.description);
     setEditAvailable(product.available);
-    setEditImageUrl(product.imageUrl);
+    setEditImageFile(undefined);
     setEditError(null);
   };
 
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct) return;
     const priceNum = Number(editPrice);
@@ -143,13 +142,17 @@ export function RestaurantManagerPage() {
       setEditError('Enter a valid product name and positive price.');
       return;
     }
-    editProduct(editingProduct.id, {
+    const res = await editProduct(editingProduct.id, {
       name: editName,
       price: priceNum,
       description: editDesc,
       available: editAvailable,
-      imageUrl: editImageUrl,
+      imageFile: editImageFile,
     });
+    if (!res.ok) {
+      setEditError(res.error || 'Could not save changes.');
+      return;
+    }
     setEditingProduct(null);
   };
 
@@ -378,7 +381,7 @@ export function RestaurantManagerPage() {
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
                     onChange={(e) =>
-                      validateAndReadImage(e.target.files?.[0], setNewProdImageUrl, setUploadError)
+                      validateImageFile(e.target.files?.[0], setNewProdImageFile, setUploadError)
                     }
                     className="text-body-sm text-light-on-surface-variant"
                   />
@@ -453,7 +456,7 @@ export function RestaurantManagerPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => toggleProductStatus(product.id)}
+                          onClick={() => toggleProductStatus(product)}
                           className="font-label text-label-sm text-light-on-surface-variant hover:text-light-primary hover:underline cursor-pointer"
                         >
                           {product.available ? 'Deactivate' : 'Activate'}
@@ -584,7 +587,7 @@ export function RestaurantManagerPage() {
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                onChange={(e) => validateAndReadImage(e.target.files?.[0], setEditImageUrl, setEditError)}
+                onChange={(e) => validateImageFile(e.target.files?.[0], setEditImageFile, setEditError)}
                 className="text-body-sm text-light-on-surface-variant"
               />
             </label>

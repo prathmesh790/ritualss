@@ -7,6 +7,7 @@ export function ProfileFollowingPage() {
   const {
     session,
     campusUsers,
+    followersCount,
     notifications,
     updateProfile,
     toggleFollowUser,
@@ -40,40 +41,39 @@ export function ProfileFollowingPage() {
     window.setTimeout(() => setCopied(false), 1500);
   };
 
-  const handleProfileSave = (e: React.FormEvent) => {
+  const handleProfileSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profileName.trim()) return;
-    updateProfile(profileName, profileBio);
-    setEditingProfile(false);
-    setProfileSaved(true);
-    window.setTimeout(() => setProfileSaved(false), 2500);
+    const res = await updateProfile(profileName, profileBio);
+    if (res.ok) {
+      setEditingProfile(false);
+      setProfileSaved(true);
+      window.setTimeout(() => setProfileSaved(false), 2500);
+    }
   };
 
-  const handleLookup = (e: React.FormEvent) => {
+  const handleLookup = async (e: React.FormEvent) => {
     e.preventDefault();
     setLookupError(null);
     setFollowError(null);
-    const query = lookupInput.trim() || '@dev_mech';
-    const normalized = query.startsWith('@') ? query.toLowerCase() : `@${query.toLowerCase()}`;
-
-    if (normalized === session.handle.toLowerCase()) {
-      setLookupResult(null);
-      setLookupError('You cannot look up and follow your own User ID.');
+    const query = lookupInput.trim();
+    if (!query) {
+      setLookupError('Please enter a public User ID to look up.');
       return;
     }
 
-    const found = lookupUserByHandle(query);
-    if (found) {
-      setLookupResult(found);
+    const res = await lookupUserByHandle(query);
+    if (res.user) {
+      setLookupResult(res.user);
       setLookupError(null);
     } else {
       setLookupResult(null);
-      setLookupError('No campus account matched that exact User ID.');
+      setLookupError(res.error || 'No campus account matched that exact User ID.');
     }
   };
 
-  const handleToggleFollow = (handle: string) => {
-    const res = toggleFollowUser(handle);
+  const handleToggleFollow = async (handle: string, currentlyFollowing: boolean) => {
+    const res = await toggleFollowUser(handle, currentlyFollowing);
     if (!res.ok && res.error) {
       setFollowError(res.error);
     } else {
@@ -197,7 +197,7 @@ export function ProfileFollowingPage() {
               </div>
               <div className="bg-light-surface-container-low rounded-DEFAULT p-gutter-sm">
                 <span className="font-label text-label-sm text-light-on-surface-variant block">Followers</span>
-                <span className="font-mono text-mono-md text-light-on-surface tabular-nums">12</span>
+                <span className="font-mono text-mono-md text-light-on-surface tabular-nums">{followersCount}</span>
               </div>
             </div>
           </div>
@@ -235,17 +235,20 @@ export function ProfileFollowingPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     const current = campusUsers.find((u) => u.handle === lookupResult.handle);
-                    if (current && !current.isFollowing) {
-                      handleToggleFollow(lookupResult.handle);
+                    const isFollowing = current?.isFollowing ?? lookupResult.isFollowing;
+                    if (!isFollowing) {
+                      await handleToggleFollow(lookupResult.handle, false);
                     }
                     setLookupResult(null);
                     setLookupInput('');
                   }}
                   className="px-3.5 py-1.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm cursor-pointer"
                 >
-                  {campusUsers.find((u) => u.handle === lookupResult.handle)?.isFollowing ? 'Following' : 'Follow'}
+                  {(campusUsers.find((u) => u.handle === lookupResult.handle)?.isFollowing ?? lookupResult.isFollowing)
+                    ? 'Following'
+                    : 'Follow'}
                 </button>
               </div>
             )}
@@ -295,7 +298,7 @@ export function ProfileFollowingPage() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => handleToggleFollow(user.handle)}
+                      onClick={() => handleToggleFollow(user.handle, user.isFollowing)}
                       className={`px-3.5 py-1.5 rounded-full border font-label text-label-sm transition-colors duration-state-change whitespace-nowrap cursor-pointer ${
                         user.isFollowing
                           ? 'border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low'

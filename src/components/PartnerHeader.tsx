@@ -8,7 +8,7 @@ interface PartnerHeaderProps {
 }
 
 export function PartnerHeader({ brandTitle, badgeText, email }: PartnerHeaderProps) {
-  const { navigate } = useRituals();
+  const { logout } = useRituals();
 
   return (
     <header className="sticky top-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant">
@@ -31,10 +31,10 @@ export function PartnerHeader({ brandTitle, badgeText, email }: PartnerHeaderPro
           <span className="hidden md:inline font-mono text-mono-sm text-light-on-surface-variant">{email}</span>
           <button
             type="button"
-            onClick={() => navigate('login')}
+            onClick={logout}
             className="px-4 py-2 rounded-full border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low whitespace-nowrap cursor-pointer"
           >
-            Switch role
+            Sign out
           </button>
         </div>
       </div>

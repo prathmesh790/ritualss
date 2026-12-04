@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { resolveMediaUrl } from '../store/apiClient';
 import { Product } from '../types';
 
 interface ProductVisualProps {
@@ -31,10 +32,12 @@ const TONE_STYLES: Record<NonNullable<Product['visualTone']>, { bg: string; icon
 export function ProductVisual({ product }: ProductVisualProps) {
   const [imgFailed, setImgFailed] = useState(false);
 
-  if (product.imageUrl && !imgFailed) {
+  const resolvedSrc = resolveMediaUrl(product.imageUrl);
+
+  if (resolvedSrc && !imgFailed) {
     return (
       <img
-        src={product.imageUrl}
+        src={resolvedSrc}
         alt={product.imageAlt || product.name}
         referrerPolicy="no-referrer"
         onError={() => setImgFailed(true)}

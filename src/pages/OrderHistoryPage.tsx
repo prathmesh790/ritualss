@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { CustomerShell } from '../components/CustomerShell';
-import { computeDeliveryShares, formatTimeRemaining, useRituals } from '../store/RitualsContext';
+import { formatTimeRemaining, useRituals } from '../store/RitualsContext';
 import { CartItem, GroupParticipantItem, OfflinePaymentMode, StoreName } from '../types';
 
 type OrderFilter = 'all' | 'group' | 'individual';
@@ -58,7 +58,6 @@ function mapIndividualStatusToStage(status: string): number {
 
 export function OrderHistoryPage() {
   const {
-    session,
     groupOrders,
     historicalGroupRuns,
     individualOrders,
@@ -72,50 +71,12 @@ export function OrderHistoryPage() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const allCards = useMemo<UnifiedOrderCard[]>(() => {
-    const activeGroupCards: UnifiedOrderCard[] = groupOrders
-      .filter((g) => g.participants.some((p) => p.handle === session.handle))
-      .map((g) => {
-        const idx = g.participants.findIndex((p) => p.handle === session.handle);
-        const me = g.participants[idx];
-        const shares = computeDeliveryShares(g.deliveryFee, g.participants.length);
-        const myShare = shares[idx] ?? 0;
-        const myItemsTotal = me.items.reduce((s, i) => s + i.qty * i.price, 0);
-        const myDue = myItemsTotal + myShare;
-        const timer = formatTimeRemaining(g.deadlineAt, now);
-        const isDelivered = g.status === 'delivered';
-        const itemsText = me.items.map((i) => `${i.qty}× ${i.name}`).join(', ');
-
-        return {
-          id: g.id,
-          type: 'group',
-          code: g.code,
-          statusLabel: isDelivered
-            ? 'Delivered · OTP verified'
-            : g.status === 'open'
-            ? `OPEN · ${timer.shortLabel} left`
-            : g.status.replace(/_/g, ' ').toUpperCase(),
-          stageIndex: mapGroupStatusToStage(g.status),
-          statusVariant: isDelivered ? 'delivered' : 'open',
-          dateLabel: `Today, ${me.joinedAtLabel}`,
-          title: `${g.store} (Group Run)`,
-          summary: `${itemsText} · Meeting point: ${g.meetingPoint} · ${g.offlinePaymentMode}`,
-          meetingPoint: g.meetingPoint,
-          offlinePaymentMode: g.offlinePaymentMode,
-          itemsList: me.items,
-          feeBreakdown: `Delivery share ₹${myShare.toFixed(2)} (1/${g.participants.length} of ₹${g.deliveryFee}) · Platform fee snapshot ₹${g.platformFeeSnapshot}`,
-          amountLabel: isDelivered ? 'Total paid' : 'Your share',
-          amountValue: myDue,
-          groupId: g.id,
-          store: g.store,
-        };
-      });
-
     const indivCards: UnifiedOrderCard[] = individualOrders.map((o) => {
       const itemsText = o.items.map((i) => `${i.qty}× ${i.name}`).join(', ');
       const matchedItems: CartItem[] = o.items.map((item) => {
-        const prod = products.find((p) => p.name === item.name);
+        const prod = products.find((p) => p.id === item.productId || p.name === item.name);
         return {
-          productId: prod?.id ?? `re-${item.name}`,
+          productId: prod?.id ?? item.productId ?? `re-${item.name}`,
           name: item.name,
           price: item.price,
           qty: item.qty,
@@ -144,28 +105,38 @@ export function OrderHistoryPage() {
       };
     });
 
-    const pastGroupCards: UnifiedOrderCard[] = historicalGroupRuns.map((h) => ({
-      id: h.id,
-      type: 'group',
-      code: h.code,
-      statusLabel: h.statusLabel,
-      stageIndex: 4,
-      statusVariant: 'delivered',
-      dateLabel: h.dateLabel,
-      title: `${h.store} (Group Run)`,
-      summary: h.summary,
-      meetingPoint: 'Sports Complex Gate',
-      offlinePaymentMode: h.offlinePaymentMode,
-      itemsList: h.reorderItems.map((r) => ({ name: r.name, qty: r.qty, price: r.price })),
-      feeBreakdown: 'Group delivery split ₹10.00 each (4 participants)',
-      amountLabel: 'Total paid',
-      amountValue: h.totalPaid,
-      reorderItems: h.reorderItems,
-      store: h.store,
-    }));
+    const groupCards: UnifiedOrderCard[] = historicalGroupRuns.map((h) => {
+      const liveMatch = groupOrders.find((g) => g.id === h.id);
+      const isDelivered = h.status === 'delivered';
+      const timer = liveMatch ? formatTimeRemaining(liveMatch.deadlineAt, now) : null;
+      return {
+        id: h.id,
+        type: 'group',
+        code: h.code,
+        statusLabel: isDelivered
+          ? 'Delivered · OTP verified'
+          : h.status === 'open' && timer
+          ? `OPEN · ${timer.shortLabel} left`
+          : h.status.replace(/_/g, ' ').toUpperCase(),
+        stageIndex: mapGroupStatusToStage(h.status),
+        statusVariant: isDelivered ? 'delivered' : 'open',
+        dateLabel: h.dateLabel,
+        title: `${h.store} (Group Run)`,
+        summary: `${h.summary} · Meeting point: ${h.meetingPoint}`,
+        meetingPoint: h.meetingPoint,
+        offlinePaymentMode: h.offlinePaymentMode,
+        itemsList: h.myItems,
+        feeBreakdown: `Delivery share ₹${h.myDeliveryShare.toFixed(2)} (1/${h.participantCount} of ₹${h.deliveryFee}) · Platform fee snapshot ₹${h.platformFeeSnapshot}`,
+        amountLabel: isDelivered ? 'Total paid' : 'Your share',
+        amountValue: h.totalPaid,
+        groupId: h.id,
+        reorderItems: h.reorderItems,
+        store: h.store,
+      };
+    });
 
-    return [...activeGroupCards, ...indivCards, ...pastGroupCards];
-  }, [groupOrders, individualOrders, historicalGroupRuns, products, session.handle, now]);
+    return [...groupCards, ...indivCards];
+  }, [groupOrders, individualOrders, historicalGroupRuns, products, now]);
 
   const groupCount = allCards.filter((c) => c.type === 'group').length;
   const indivCount = allCards.filter((c) => c.type === 'individual').length;

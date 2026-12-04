@@ -46,12 +46,14 @@ export interface CartItem {
 }
 
 export interface GroupParticipantItem {
+  productId?: string;
   name: string;
   qty: number;
   price: number;
 }
 
 export interface GroupParticipant {
+  userId?: string;
   name: string;
   handle: string;
   initials: string;
@@ -198,10 +200,12 @@ export interface AuditLogEntry {
 }
 
 export interface CurrentSession {
+  id?: string;
   role: UserRole;
   name: string;
   handle: string;
   email: string;
   bio: string;
   initials: string;
+  authenticated?: boolean;
 }

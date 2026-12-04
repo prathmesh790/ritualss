@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CustomerShell } from '../components/CustomerShell';
 import { computeDeliveryShares, formatTimeRemaining, useRituals } from '../store/RitualsContext';
-import { GroupParticipantItem } from '../types';
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   open: { label: 'OPEN FOR FOLLOWERS', cls: 'bg-success-container text-on-success-container' },
@@ -23,6 +22,7 @@ export function LiveGroupOrderPage() {
     updateGroupParticipantItems,
     leaveGroup,
     lockGroupForKitchen,
+    fetchHostGroupOtp,
     now,
   } = useRituals();
 
@@ -31,12 +31,19 @@ export function LiveGroupOrderPage() {
 
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [editItemsOpen, setEditItemsOpen] = useState(false);
-  const [draftQtyByName, setDraftQtyByName] = useState<Record<string, number>>({});
+  const [draftQtyById, setDraftQtyById] = useState<Record<string, number>>({});
+  const [hostOtp, setHostOtp] = useState<string>('');
 
   useEffect(() => {
     setFeedback(null);
     setEditItemsOpen(false);
-  }, [activeGroupId]);
+    setHostOtp('');
+    if (group?.id && isHost) {
+      fetchHostGroupOtp(group.id).then((otp) => {
+        if (otp) setHostOtp(otp);
+      });
+    }
+  }, [group?.id, isHost]);
 
   const storeMenu = useMemo(
     () => (group ? products.filter((p) => p.store === group.store) : []),
@@ -94,34 +101,38 @@ export function LiveGroupOrderPage() {
   const openItemsEditor = () => {
     const initial: Record<string, number> = {};
     storeMenu.forEach((prod) => {
-      const existing = myParticipant?.items.find((i) => i.name === prod.name);
-      initial[prod.name] = existing?.qty ?? 0;
+      const existing = myParticipant?.items.find((i) => i.productId === prod.id || i.name === prod.name);
+      initial[prod.id] = existing?.qty ?? 0;
     });
-    setDraftQtyByName(initial);
+    setDraftQtyById(initial);
     setEditItemsOpen(true);
   };
 
-  const handleSaveParticipantItems = (e: React.FormEvent) => {
+  const handleSaveParticipantItems = async (e: React.FormEvent) => {
     e.preventDefault();
-    const nextItems: GroupParticipantItem[] = [];
+    const nextItems: { productId: string; qty: number }[] = [];
     storeMenu.forEach((prod) => {
-      const q = draftQtyByName[prod.name] ?? 0;
+      const q = draftQtyById[prod.id] ?? 0;
       if (q > 0 && prod.available) {
-        nextItems.push({ name: prod.name, qty: q, price: prod.price });
+        nextItems.push({ productId: prod.id, qty: q });
       }
     });
-    const res = updateGroupParticipantItems(group.id, nextItems);
+    if (nextItems.length === 0) {
+      setFeedback({ ok: false, text: 'Select at least one available item.' });
+      return;
+    }
+    const res = await updateGroupParticipantItems(group.id, nextItems);
     setFeedback({ ok: res.ok, text: res.message });
     if (res.ok) setEditItemsOpen(false);
   };
 
-  const handleSyncOrJoin = () => {
-    const res = joinGroupWithCart(group.id);
+  const handleSyncOrJoin = async () => {
+    const res = await joinGroupWithCart(group.id);
     setFeedback({ ok: res.ok, text: res.message });
   };
 
-  const handleLeave = () => {
-    const res = leaveGroup(group.id);
+  const handleLeave = async () => {
+    const res = await leaveGroup(group.id);
     setFeedback({ ok: res.ok, text: res.message });
   };
 
@@ -429,9 +440,9 @@ export function LiveGroupOrderPage() {
               {isHost && isOpenForEdits && (
                 <button
                   type="button"
-                  onClick={() => {
-                    lockGroupForKitchen(group.id);
-                    setFeedback({ ok: true, text: 'Group closed and sent to the restaurant kitchen!' });
+                  onClick={async () => {
+                    const res = await lockGroupForKitchen(group.id);
+                    setFeedback({ ok: res.ok, text: res.message });
                   }}
                   className="w-full px-4 py-2.5 rounded-full border border-light-outline-variant text-light-primary font-label text-label-md hover:bg-light-surface-container-low cursor-pointer"
                 >
@@ -470,7 +481,7 @@ export function LiveGroupOrderPage() {
                 </div>
                 <div className="bg-light-surface-container-low rounded-DEFAULT py-gutter-md px-gutter-md text-center">
                   <span className="font-mono text-mono-lg text-light-primary tracking-widest tabular-nums">
-                    {group.otp.split('').join(' ')}
+                    {(hostOtp || '····').split('').join(' ')}
                   </span>
                 </div>
                 <p className="font-body text-body-sm text-light-on-surface-variant text-pretty">
@@ -516,7 +527,7 @@ export function LiveGroupOrderPage() {
 
             <div className="divide-y divide-light-outline-variant">
               {storeMenu.map((prod) => {
-                const q = draftQtyByName[prod.name] ?? 0;
+                const q = draftQtyById[prod.id] ?? 0;
                 return (
                   <div key={prod.id} className="py-gutter-sm flex items-center justify-between gap-gutter-sm">
                     <div className="min-w-0">
@@ -531,9 +542,9 @@ export function LiveGroupOrderPage() {
                         <button
                           type="button"
                           onClick={() =>
-                            setDraftQtyByName((prev) => ({
+                            setDraftQtyById((prev) => ({
                               ...prev,
-                              [prod.name]: Math.max(0, (prev[prod.name] ?? 0) - 1),
+                              [prod.id]: Math.max(0, (prev[prod.id] ?? 0) - 1),
                             }))
                           }
                           aria-label={`Decrease ${prod.name}`}
@@ -545,9 +556,9 @@ export function LiveGroupOrderPage() {
                         <button
                           type="button"
                           onClick={() =>
-                            setDraftQtyByName((prev) => ({
+                            setDraftQtyById((prev) => ({
                               ...prev,
-                              [prod.name]: (prev[prod.name] ?? 0) + 1,
+                              [prod.id]: (prev[prod.id] ?? 0) + 1,
                             }))
                           }
                           aria-label={`Increase ${prod.name}`}

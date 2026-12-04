@@ -15,6 +15,7 @@ export function CustomerShell({ activeNav, showCartBadge = true, onCartClick, ch
     cart,
     notifications,
     navigate,
+    logout,
     markNotificationRead,
     markAllNotificationsRead,
   } = useRituals();
@@ -196,16 +197,18 @@ export function CustomerShell({ activeNav, showCartBadge = true, onCartClick, ch
             </div>
 
             {/* Public User ID */}
-            <button
-              type="button"
-              onClick={() => navigate('following')}
-              className="hidden sm:flex items-center gap-gutter-xs px-3 py-1.5 rounded-full bg-light-surface-container-low border border-light-outline-variant hover:border-light-primary whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-light-primary text-title-md" aria-hidden="true">
-                person
-              </span>
-              <span className="font-mono text-mono-sm text-light-on-surface">{session.handle}</span>
-            </button>
+            {session.authenticated ? (
+              <button
+                type="button"
+                onClick={() => navigate('following')}
+                className="hidden sm:flex items-center gap-gutter-xs px-3 py-1.5 rounded-full bg-light-surface-container-low border border-light-outline-variant hover:border-light-primary whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-light-primary text-title-md" aria-hidden="true">
+                  person
+                </span>
+                <span className="font-mono text-mono-sm text-light-on-surface">{session.handle}</span>
+              </button>
+            ) : null}
 
             {/* Cart Summary Button */}
             {showCartBadge && (
@@ -231,10 +234,10 @@ export function CustomerShell({ activeNav, showCartBadge = true, onCartClick, ch
 
             <button
               type="button"
-              onClick={() => navigate('login')}
+              onClick={() => (session.authenticated ? logout() : navigate('login'))}
               className="hidden lg:inline-flex px-3.5 py-2 rounded-full border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Switch role
+              {session.authenticated ? 'Sign out' : 'Sign in'}
             </button>
           </div>
         </div>

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { CustomerShell } from '../components/CustomerShell';
 import { ProductVisual } from '../components/ProductVisual';
+import { resolveMediaUrl } from '../store/apiClient';
 import { computeDeliveryShares, formatTimeRemaining, useRituals } from '../store/RitualsContext';
 import { OfflinePaymentMode, Product, StoreName } from '../types';
 
@@ -82,22 +83,22 @@ export function CustomerHomePage() {
     setCartFeedback(null);
   };
 
-  const handleConfirmIndividualOrder = (e: React.FormEvent) => {
+  const handleConfirmIndividualOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setCheckoutError(null);
     if (!checkoutMeetingPoint.trim()) {
       setCheckoutError('Please specify a campus handoff point.');
       return;
     }
-    const order = placeIndividualOrder({
+    const res = await placeIndividualOrder({
       meetingPoint: checkoutMeetingPoint.trim(),
       paymentMode: checkoutPaymentMode,
     });
-    if (order) {
-      setConfirmedOrderCode(order.code);
+    if (res.ok && res.order) {
+      setConfirmedOrderCode(res.order.code);
       setCheckoutOpen(false);
     } else {
-      setCheckoutError('Your cart is empty.');
+      setCheckoutError(res.error || 'Could not place order.');
     }
   };
 
@@ -114,7 +115,7 @@ export function CustomerHomePage() {
             <div className="flex items-center gap-gutter-sm min-w-0">
               {activeAds[0].imageUrl ? (
                 <img
-                  src={activeAds[0].imageUrl}
+                  src={resolveMediaUrl(activeAds[0].imageUrl)}
                   alt={activeAds[0].title}
                   className="w-10 h-10 rounded-DEFAULT object-cover shrink-0 border border-light-outline-variant"
                 />
@@ -298,9 +299,10 @@ export function CustomerHomePage() {
                         {product.available ? (
                           <button
                             type="button"
-                            onClick={() => {
-                              const res = addToCart(product, 1);
+                            onClick={async () => {
+                              const res = await addToCart(product, 1);
                               if (!res.ok && res.message) setCartFeedback(res.message);
+                              else setCartFeedback(null);
                               setConfirmedOrderCode(null);
                             }}
                             className="inline-flex items-center gap-gutter-xs px-3.5 py-1.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container transition-colors duration-state-change whitespace-nowrap cursor-pointer"
@@ -613,11 +615,12 @@ export function CustomerHomePage() {
                 <button
                   type="button"
                   disabled={!selectedProduct.available}
-                  onClick={() => {
-                    const res = addToCart(selectedProduct, modalQty);
+                  onClick={async () => {
+                    const res = await addToCart(selectedProduct, modalQty);
                     if (!res.ok && res.message) {
                       setCartFeedback(res.message);
                     } else {
+                      setCartFeedback(null);
                       setConfirmedOrderCode(null);
                       setSelectedProduct(null);
                     }

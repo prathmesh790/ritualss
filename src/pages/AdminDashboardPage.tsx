@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { PartnerHeader } from '../components/PartnerHeader';
+import { resolveMediaUrl } from '../store/apiClient';
 import { useRituals } from '../store/RitualsContext';
 import { ManagedAccount } from '../types';
 
@@ -37,6 +38,10 @@ export function AdminDashboardPage() {
   const [feeInput, setFeeInput] = useState<string>(String(platformFee));
   const [chargeSaved, setChargeSaved] = useState(false);
 
+  useEffect(() => {
+    setFeeInput(String(platformFee));
+  }, [platformFee]);
+
   // User search state
   const [userSearch, setUserSearch] = useState('');
 
@@ -57,7 +62,7 @@ export function AdminDashboardPage() {
   const [adSubtitle, setAdSubtitle] = useState('');
   const [adPlacement, setAdPlacement] = useState('Customer Home');
   const [adWindow, setAdWindow] = useState('All day');
-  const [adImageUrl, setAdImageUrl] = useState<string | undefined>(undefined);
+  const [adImageFile, setAdImageFile] = useState<File | undefined>(undefined);
   const [adUploadError, setAdUploadError] = useState<string | null>(null);
 
   // Audit filter
@@ -86,48 +91,52 @@ export function AdminDashboardPage() {
     );
   }, [auditLogs, auditSearch]);
 
-  const handleSaveCharge = (e: React.FormEvent) => {
+  const handleSaveCharge = async (e: React.FormEvent) => {
     e.preventDefault();
     const numericFee = Number(feeInput);
     if (!Number.isFinite(numericFee) || numericFee < 0) return;
-    updatePlatformFee(numericFee);
+    await updatePlatformFee(numericFee);
     setChargeSaved(true);
     window.setTimeout(() => setChargeSaved(false), 3000);
   };
 
-  const handleCreateRestaurant = (e: React.FormEvent) => {
+  const handleCreateRestaurant = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!restName.trim() || !restContext.trim() || !restEmail.trim()) return;
-    createRestaurant({
+    const res = await createRestaurant({
       name: restName,
       meetingContext: restContext,
       deliveryFee: Number(restFee) || 40,
       managerEmail: restEmail,
     });
-    setRestName('');
-    setRestContext('');
-    setRestFee('40');
-    setRestEmail('');
+    if (res.ok) {
+      setRestName('');
+      setRestContext('');
+      setRestFee('40');
+      setRestEmail('');
+    }
   };
 
-  const handleCreateDeliveryStaff = (e: React.FormEvent) => {
+  const handleCreateDeliveryStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!staffName.trim() || !staffEmail.trim() || !staffHandle.trim()) return;
-    createDeliveryStaff({
+    const res = await createDeliveryStaff({
       name: staffName,
       email: staffEmail,
       handle: staffHandle,
     });
-    setStaffName('');
-    setStaffHandle('');
-    setStaffEmail('');
+    if (res.ok) {
+      setStaffName('');
+      setStaffHandle('');
+      setStaffEmail('');
+    }
   };
 
   const handleAdImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     setAdUploadError(null);
     const file = e.target.files?.[0];
     if (!file) {
-      setAdImageUrl(undefined);
+      setAdImageFile(undefined);
       return;
     }
     if (!ALLOWED_AD_IMAGE_TYPES.includes(file.type)) {
@@ -138,26 +147,26 @@ export function AdminDashboardPage() {
       setAdUploadError('Ad image exceeds 2 MB limit.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') setAdImageUrl(reader.result);
-    };
-    reader.readAsDataURL(file);
+    setAdImageFile(file);
   };
 
-  const handleCreateAd = (e: React.FormEvent) => {
+  const handleCreateAd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adTitle.trim() || !adSubtitle.trim()) return;
-    createAd({
+    const res = await createAd({
       title: adTitle,
       subtitle: adSubtitle,
       placement: adPlacement,
       activeWindow: adWindow,
-      imageUrl: adImageUrl,
+      imageFile: adImageFile,
     });
-    setAdTitle('');
-    setAdSubtitle('');
-    setAdImageUrl(undefined);
+    if (res.ok) {
+      setAdTitle('');
+      setAdSubtitle('');
+      setAdImageFile(undefined);
+    } else if (res.error) {
+      setAdUploadError(res.error);
+    }
   };
 
   const readyOrders = restaurantOrders.filter((o) => o.status === 'Ready for Pickup');
@@ -356,7 +365,7 @@ export function AdminDashboardPage() {
                         <td className="px-gutter-md py-gutter-sm text-right">
                           <button
                             type="button"
-                            onClick={() => toggleAccountStatus(acc.id)}
+                            onClick={() => toggleAccountStatus(acc)}
                             className="font-label text-label-sm text-light-primary hover:underline cursor-pointer"
                           >
                             {isSuspended ? 'Reactivate' : 'Suspend'}
@@ -678,7 +687,7 @@ export function AdminDashboardPage() {
                   <div className="flex items-center gap-gutter-sm min-w-0">
                     {ad.imageUrl && (
                       <img
-                        src={ad.imageUrl}
+                        src={resolveMediaUrl(ad.imageUrl)}
                         alt={ad.title}
                         className="w-12 h-12 rounded-DEFAULT object-cover shrink-0 border border-light-outline-variant"
                       />

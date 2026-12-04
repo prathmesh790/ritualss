@@ -1,21 +1,5 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import {
-  INITIAL_ACCOUNTS,
-  INITIAL_ADS,
-  INITIAL_AUDIT_LOGS,
-  INITIAL_CAMPUS_USERS,
-  INITIAL_CART,
-  INITIAL_DELIVERY_ASSIGNMENTS,
-  INITIAL_DELIVERY_STAFF,
-  INITIAL_HISTORICAL_GROUP_RUNS,
-  INITIAL_INDIVIDUAL_ORDERS,
-  INITIAL_NOTIFICATIONS,
-  INITIAL_PRODUCTS,
-  INITIAL_RESTAURANTS,
-  INITIAL_RESTAURANT_ORDERS,
-  INITIAL_SESSION,
-  createInitialGroupOrders,
-} from '../data/seedData';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { io, Socket } from 'socket.io-client';
 import {
   AppRoute,
   AuditLogEntry,
@@ -38,6 +22,7 @@ import {
   StoreName,
   UserRole,
 } from '../types';
+import { API_ORIGIN, ApiError, apiRequest, getAuthToken, setAuthToken } from './apiClient';
 
 export interface HistoricalGroupRun {
   id: string;
@@ -47,12 +32,23 @@ export interface HistoricalGroupRun {
   totalPaid: number;
   dateLabel: string;
   statusLabel: string;
+  status: string;
+  isHost: boolean;
+  meetingPoint: string;
   offlinePaymentMode: OfflinePaymentMode;
+  participantCount: number;
+  deliveryFee: number;
+  myDeliveryShare: number;
+  platformFeeSnapshot: number;
+  myItems: GroupParticipantItem[];
   reorderItems: CartItem[];
 }
 
-interface PersistedState {
+interface BackendState {
   session: CurrentSession;
+  authReady: boolean;
+  loadingData: boolean;
+  apiError: string | null;
   route: AppRoute;
   activeStore: StoreName;
   activeGroupId: string;
@@ -61,19 +57,20 @@ interface PersistedState {
   products: Product[];
   cart: CartItem[];
   campusUsers: CampusUser[];
+  followersCount: number;
+  followingCount: number;
   groupOrders: GroupOrder[];
   historicalGroupRuns: HistoricalGroupRun[];
   individualOrders: IndividualOrder[];
   notifications: NotificationItem[];
   restaurantOrders: RestaurantIncomingOrder[];
+  assignedRestaurant: RestaurantRecord | null;
   deliveryAssignments: DeliveryAssignment[];
   platformFee: number;
   ads: CampusAd[];
   accounts: ManagedAccount[];
   auditLogs: AuditLogEntry[];
 }
-
-const STORAGE_KEY = 'rituals_campus_app_v2';
 
 export const ROUTE_TO_PATH: Record<AppRoute, string> = {
   'customer-home': '/',
@@ -88,54 +85,103 @@ export const ROUTE_TO_PATH: Record<AppRoute, string> = {
   delivery: '/delivery',
 };
 
+const ROLE_HOME_ROUTE: Record<UserRole, AppRoute> = {
+  customer: 'customer-home',
+  restaurant: 'restaurant',
+  delivery: 'delivery',
+  admin: 'admin',
+};
+
 export function pathToRoute(pathname: string): AppRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
   const match = (Object.entries(ROUTE_TO_PATH) as [AppRoute, string][]).find(([, p]) => p === clean);
   return match ? match[0] : 'customer-home';
 }
 
-function buildInitialState(): PersistedState {
-  const now = Date.now();
+const GUEST_SESSION: CurrentSession = {
+  role: 'customer',
+  name: 'Guest',
+  handle: '@guest',
+  email: '',
+  bio: '',
+  initials: 'GU',
+  authenticated: false,
+};
+
+function formatTimeAgo(dateStr?: string | number): string {
+  if (!dateStr) return 'Just now';
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000));
+  if (diffSec < 60) return 'Just now';
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return new Date(dateStr).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+}
+
+function formatClockLabel(dateInput?: string | number | null): string {
+  if (!dateInput) return '';
+  return new Date(dateInput).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+}
+
+function mapGroupDto(g: any): GroupOrder {
+  const deadlineAt = Number(g.deadlineAt || Date.now());
   return {
-    session: INITIAL_SESSION,
-    route: pathToRoute(typeof window !== 'undefined' ? window.location.pathname : '/'),
-    activeStore: 'Canteen Express',
-    activeGroupId: 'grp-409',
-    restaurants: INITIAL_RESTAURANTS,
-    deliveryStaff: INITIAL_DELIVERY_STAFF,
-    products: INITIAL_PRODUCTS,
-    cart: INITIAL_CART,
-    campusUsers: INITIAL_CAMPUS_USERS,
-    groupOrders: createInitialGroupOrders(now),
-    historicalGroupRuns: INITIAL_HISTORICAL_GROUP_RUNS,
-    individualOrders: INITIAL_INDIVIDUAL_ORDERS,
-    notifications: INITIAL_NOTIFICATIONS,
-    restaurantOrders: INITIAL_RESTAURANT_ORDERS,
-    deliveryAssignments: INITIAL_DELIVERY_ASSIGNMENTS,
-    platformFee: 5,
-    ads: INITIAL_ADS,
-    accounts: INITIAL_ACCOUNTS,
-    auditLogs: INITIAL_AUDIT_LOGS,
+    id: g.id,
+    code: g.code,
+    store: g.store,
+    hostName: g.hostName,
+    hostHandle: g.hostHandle,
+    meetingPoint: g.meetingPoint,
+    deliveryFee: Number(g.deliveryFee ?? 0),
+    platformFeeSnapshot: Number(g.platformFeeSnapshot ?? 0),
+    offlinePaymentMode: g.offlinePaymentMode,
+    deadlineAt,
+    closesAtLabel: `Closes at ${formatClockLabel(deadlineAt)} IST`,
+    closedAtLabel: g.closedAt ? formatClockLabel(g.closedAt) : undefined,
+    status: g.status,
+    otp: '',
+    participants: (g.participants || []).map((p: any) => ({
+      userId: p.userId,
+      name: p.name,
+      handle: p.handle,
+      initials: p.initials,
+      isHost: Boolean(p.isHost),
+      joinedAtLabel: formatClockLabel(p.joinedAtMs),
+      joinedAtMs: Number(p.joinedAtMs || Date.now()),
+      items: (p.items || []).map((i: any) => ({
+        productId: i.productId,
+        name: i.name,
+        qty: i.qty,
+        price: Number(i.price ?? 0),
+      })),
+    })),
   };
 }
 
-function loadPersistedState(): PersistedState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    const urlRoute = pathToRoute(window.location.pathname);
-    if (!raw) return buildInitialState();
-    const parsed = JSON.parse(raw) as Partial<PersistedState>;
-    const fresh = buildInitialState();
-    return {
-      ...fresh,
-      ...parsed,
-      route: window.location.pathname !== '/' ? urlRoute : parsed.route ?? fresh.route,
-      restaurants: parsed.restaurants?.length ? parsed.restaurants : fresh.restaurants,
-      deliveryStaff: parsed.deliveryStaff?.length ? parsed.deliveryStaff : fresh.deliveryStaff,
-      groupOrders: parsed.groupOrders?.length ? parsed.groupOrders : fresh.groupOrders,
-    };
-  } catch {
-    return buildInitialState();
+function mapRoleLabel(role: UserRole): ManagedAccount['role'] {
+  switch (role) {
+    case 'admin':
+      return 'Admin';
+    case 'restaurant':
+      return 'Restaurant Manager';
+    case 'delivery':
+      return 'Delivery Boy';
+    default:
+      return 'Customer';
+  }
+}
+
+export function mapRoleToBackend(label: ManagedAccount['role']): UserRole {
+  switch (label) {
+    case 'Admin':
+      return 'admin';
+    case 'Restaurant Manager':
+      return 'restaurant';
+    case 'Delivery Boy':
+      return 'delivery';
+    default:
+      return 'customer';
   }
 }
 
@@ -165,143 +211,483 @@ export function formatTimeRemaining(
   };
 }
 
-interface RitualsContextValue extends PersistedState {
+interface RitualsContextValue extends BackendState {
   now: number;
   navigate: (route: AppRoute, options?: { groupId?: string; store?: StoreName }) => void;
   setActiveStore: (store: StoreName) => void;
   getStoreDeliveryFee: (store: StoreName) => number;
-  loginAsRole: (role: UserRole, email?: string) => { ok: boolean; error?: string };
-  registerCustomer: (name: string, handle: string, email: string) => { ok: boolean; error?: string };
-  checkRegistrationConflict: (email: string, handle: string) => string | null;
-  updateProfile: (name: string, bio: string) => void;
-  addToCart: (product: Product, qty?: number) => { ok: boolean; message?: string };
-  updateCartQty: (productId: string, delta: number) => void;
-  replaceCartWithItems: (items: CartItem[], store?: StoreName) => void;
-  placeIndividualOrder: (params?: { meetingPoint?: string; paymentMode?: OfflinePaymentMode }) => IndividualOrder | null;
+  refreshAllData: () => Promise<void>;
+  loginWithCredentials: (params: {
+    email: string;
+    password: string;
+    role?: UserRole;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  logout: () => void;
+  requestRegistrationOtp: (params: {
+    name: string;
+    handle: string;
+    email: string;
+    password: string;
+  }) => Promise<{ ok: boolean; expiresInSeconds?: number; error?: string }>;
+  resendRegistrationOtp: (email: string) => Promise<{ ok: boolean; resendsRemaining?: number; error?: string }>;
+  verifyRegistrationOtp: (params: {
+    email: string;
+    otp: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  updateProfile: (name: string, bio: string) => Promise<{ ok: boolean; error?: string }>;
+  addToCart: (product: Product, qty?: number) => Promise<{ ok: boolean; message?: string }>;
+  updateCartQty: (productId: string, delta: number) => Promise<void>;
+  replaceCartWithItems: (items: CartItem[], store?: StoreName) => Promise<void>;
+  placeIndividualOrder: (params?: {
+    meetingPoint?: string;
+    paymentMode?: OfflinePaymentMode;
+  }) => Promise<{ ok: boolean; order?: IndividualOrder; error?: string }>;
   createGroupOrder: (params: {
     store: StoreName;
     meetingPoint: string;
     windowMinutes: number;
     paymentMode?: OfflinePaymentMode;
-  }) => { ok: boolean; group?: GroupOrder; error?: string };
-  joinGroupWithCart: (groupId: string) => { ok: boolean; message: string };
-  updateGroupParticipantItems: (groupId: string, items: GroupParticipantItem[]) => { ok: boolean; message: string };
-  leaveGroup: (groupId: string) => { ok: boolean; message: string };
-  lockGroupForKitchen: (groupId: string) => void;
-  toggleFollowUser: (handle: string) => { ok: boolean; error?: string };
-  lookupUserByHandle: (handle: string) => CampusUser | null;
-  markAllNotificationsRead: () => void;
-  markNotificationRead: (id: string) => void;
-  advanceRestaurantOrder: (orderId: string, staffId?: string) => void;
-  toggleProductStatus: (productId: string) => void;
+  }) => Promise<{ ok: boolean; group?: GroupOrder; error?: string }>;
+  joinGroupWithCart: (groupId: string) => Promise<{ ok: boolean; message: string }>;
+  updateGroupParticipantItems: (
+    groupId: string,
+    items: { productId: string; qty: number }[]
+  ) => Promise<{ ok: boolean; message: string }>;
+  leaveGroup: (groupId: string) => Promise<{ ok: boolean; message: string }>;
+  lockGroupForKitchen: (groupId: string) => Promise<{ ok: boolean; message: string }>;
+  fetchHostGroupOtp: (groupId: string) => Promise<string | null>;
+  fetchOrderOtp: (orderId: string) => Promise<string | null>;
+  toggleFollowUser: (handle: string, currentlyFollowing: boolean) => Promise<{ ok: boolean; error?: string }>;
+  lookupUserByHandle: (handle: string) => Promise<{ user: CampusUser | null; error?: string }>;
+  markAllNotificationsRead: () => Promise<void>;
+  markNotificationRead: (id: string) => Promise<void>;
+  advanceRestaurantOrder: (orderId: string, staffId?: string) => Promise<{ ok: boolean; error?: string }>;
+  toggleProductStatus: (product: Product) => Promise<void>;
   addProduct: (params: {
     name: string;
     price: number;
-    store: StoreName;
     description?: string;
-    imageUrl?: string;
-  }) => void;
+    imageFile?: File;
+  }) => Promise<{ ok: boolean; error?: string }>;
   editProduct: (
     productId: string,
-    updates: { name: string; price: number; description: string; available: boolean; imageUrl?: string }
-  ) => void;
-  updateDeliveryStatus: (assignmentId: string, nextStatus: DeliveryStatus) => { ok: boolean; message: string };
-  verifyDeliveryOtp: (assignmentId: string, otp: string) => { ok: boolean; message: string };
-  updatePlatformFee: (fee: number) => void;
-  toggleAd: (adId: string) => void;
-  createAd: (params: { title: string; subtitle: string; placement: string; activeWindow: string; imageUrl?: string }) => void;
-  toggleAccountStatus: (accountId: string) => void;
-  updateAccountRole: (accountId: string, role: ManagedAccount['role']) => void;
-  createRestaurant: (params: { name: string; meetingContext: string; deliveryFee: number; managerEmail: string }) => void;
-  toggleRestaurantStatus: (restaurantId: string) => void;
-  createDeliveryStaff: (params: { name: string; email: string; handle: string }) => void;
-  toggleDeliveryStaffStatus: (staffId: string) => void;
-  assignDeliveryBoyToOrder: (orderId: string, staffId: string) => void;
-  resetDemoData: () => void;
+    updates: { name: string; price: number; description: string; available: boolean; imageFile?: File }
+  ) => Promise<{ ok: boolean; error?: string }>;
+  updateDeliveryStatus: (assignmentId: string, nextStatus: DeliveryStatus) => Promise<{ ok: boolean; message: string }>;
+  verifyDeliveryOtp: (assignmentId: string, otp: string) => Promise<{ ok: boolean; message: string }>;
+  updatePlatformFee: (fee: number) => Promise<void>;
+  toggleAd: (adId: string) => Promise<void>;
+  createAd: (params: {
+    title: string;
+    subtitle: string;
+    placement: string;
+    activeWindow: string;
+    imageFile?: File;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  toggleAccountStatus: (account: ManagedAccount) => Promise<void>;
+  updateAccountRole: (accountId: string, role: ManagedAccount['role']) => Promise<void>;
+  createRestaurant: (params: {
+    name: string;
+    meetingContext: string;
+    deliveryFee: number;
+    managerEmail: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  toggleRestaurantStatus: (restaurantId: string) => Promise<void>;
+  createDeliveryStaff: (params: {
+    name: string;
+    email: string;
+    handle: string;
+    password?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  toggleDeliveryStaffStatus: (staffId: string) => Promise<void>;
+  assignDeliveryBoyToOrder: (orderId: string, staffId: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 const RitualsContext = createContext<RitualsContextValue | null>(null);
 
 export function RitualsProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<PersistedState>(loadPersistedState);
-  const [now, setNow] = useState<number>(() => Date.now());
+  const [state, setState] = useState<BackendState>(() => ({
+    session: GUEST_SESSION,
+    authReady: false,
+    loadingData: true,
+    apiError: null,
+    route: pathToRoute(typeof window !== 'undefined' ? window.location.pathname : '/'),
+    activeStore: '',
+    activeGroupId: '',
+    restaurants: [],
+    deliveryStaff: [],
+    products: [],
+    cart: [],
+    campusUsers: [],
+    followersCount: 0,
+    followingCount: 0,
+    groupOrders: [],
+    historicalGroupRuns: [],
+    individualOrders: [],
+    notifications: [],
+    restaurantOrders: [],
+    assignedRestaurant: null,
+    deliveryAssignments: [],
+    platformFee: 5,
+    ads: [],
+    accounts: [],
+    auditLogs: [],
+  }));
 
-  // Keep browser URL synced with popstate
+  const [now, setNow] = useState<number>(() => Date.now());
+  const socketRef = useRef<Socket | null>(null);
+
   useEffect(() => {
     const onPopState = () => {
-      const nextRoute = pathToRoute(window.location.pathname);
-      setState((prev) => ({ ...prev, route: nextRoute }));
+      setState((prev) => ({ ...prev, route: pathToRoute(window.location.pathname) }));
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  // Backend-authoritative timer tick + automatic group deadline closure (FR-GRP-05 / NFR-REL-01)
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      const current = Date.now();
-      setNow(current);
-
-      setState((prev) => {
-        const expiredOpen = prev.groupOrders.filter((g) => g.status === 'open' && g.deadlineAt <= current);
-        if (expiredOpen.length === 0) return prev;
-
-        const closedTimeLabel = new Date(current).toLocaleTimeString('en-IN', {
-          hour: 'numeric',
-          minute: '2-digit',
-        });
-
-        const newIncoming: RestaurantIncomingOrder[] = [];
-        expiredOpen.forEach((group) => {
-          const exists = prev.restaurantOrders.some((r) => r.groupId === group.id);
-          if (!exists) {
-            const agg = new Map<string, number>();
-            let itemsSubtotal = 0;
-            group.participants.forEach((p) => {
-              p.items.forEach((item) => {
-                itemsSubtotal += item.price * item.qty;
-                agg.set(item.name, (agg.get(item.name) ?? 0) + item.qty);
-              });
-            });
-            newIncoming.push({
-              id: `rest-${group.id}`,
-              label: `Group ${group.code} · ${group.participants.length} participants`,
-              isGroup: true,
-              groupId: group.id,
-              customerOrHostName: `Host: ${group.hostName}`,
-              customerOrHostHandle: group.hostHandle,
-              meetingPoint: group.meetingPoint,
-              store: group.store,
-              items: Array.from(agg.entries()).map(([name, qty]) => ({ name, qty })),
-              total: itemsSubtotal + group.deliveryFee,
-              status: 'Pending Accept',
-              otp: group.otp,
-            });
-          }
-        });
-
-        return {
-          ...prev,
-          groupOrders: prev.groupOrders.map((g) =>
-            g.status === 'open' && g.deadlineAt <= current
-              ? { ...g, status: 'preparing', closedAtLabel: closedTimeLabel }
-              : g
-          ),
-          restaurantOrders: [...newIncoming, ...prev.restaurantOrders],
-        };
-      });
-    }, 1000);
-
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
 
-  useEffect(() => {
+  const loadPublicCatalogue = useCallback(async () => {
+    const [restaurants, products, ads, charge] = await Promise.all([
+      apiRequest<RestaurantRecord[]>('/restaurants', { auth: false }),
+      apiRequest<Product[]>('/products?includeUnavailable=true', { auth: false }),
+      apiRequest<CampusAd[]>('/ads/active', { auth: false }),
+      apiRequest<{ amountInr: number }>('/charges/active', { auth: false }),
+    ]);
+
+    setState((prev) => ({
+      ...prev,
+      restaurants,
+      products,
+      ads,
+      platformFee: Number(charge?.amountInr ?? 0),
+      activeStore:
+        prev.activeStore && restaurants.some((r) => r.name === prev.activeStore)
+          ? prev.activeStore
+          : restaurants[0]?.name ?? '',
+    }));
+  }, []);
+
+  const loadCustomerData = useCallback(async () => {
+    const [cartRes, followingRes, groupsRes, historyRes, notifsRes] = await Promise.all([
+      apiRequest<{ items: any[] }>('/cart'),
+      apiRequest<any[]>('/users/following'),
+      apiRequest<any[]>('/groups'),
+      apiRequest<{ individualOrders: any[]; groupRuns: any[] }>('/orders/history'),
+      apiRequest<any[]>('/notifications'),
+    ]);
+
+    const mappedCart: CartItem[] = (cartRes?.items || []).map((i) => ({
+      productId: i.productId,
+      name: i.name,
+      price: Number(i.price),
+      qty: i.qty,
+      store: i.store,
+    }));
+
+    const mappedFollowing: CampusUser[] = (followingRes || []).map((u) => ({
+      name: u.name,
+      handle: u.handle,
+      initials: u.initials,
+      email: '',
+      bio: u.bio || '',
+      isFollowing: true,
+    }));
+
+    const mappedGroups = (groupsRes || []).map(mapGroupDto);
+
+    const mappedIndividual: IndividualOrder[] = (historyRes?.individualOrders || []).map((o) => ({
+      id: o.id,
+      code: o.code,
+      store: o.store,
+      customerName: o.customerName,
+      customerHandle: o.customerHandle,
+      meetingPoint: o.meetingPoint,
+      offlinePaymentMode: o.offlinePaymentMode,
+      items: (o.items || []).map((it: any) => ({
+        productId: it.productId,
+        name: it.name,
+        qty: it.qty,
+        price: Number(it.price),
+      })),
+      subtotal: Number(o.subtotal),
+      platformFee: Number(o.platformFee),
+      deliveryFee: Number(o.deliveryFee),
+      total: Number(o.total),
+      status: o.status,
+      createdAtLabel: formatTimeAgo(o.createdAt),
+      otp: '',
+    }));
+
+    const mappedGroupRuns: HistoricalGroupRun[] = (historyRes?.groupRuns || []).map((g) => ({
+      id: g.id,
+      code: g.code,
+      store: g.store,
+      summary: `${(g.myItems || []).map((i: any) => `${i.qty}× ${i.name}`).join(', ')} · ${g.participantCount} participants`,
+      totalPaid: Number(g.myTotalDue ?? 0),
+      dateLabel: formatTimeAgo(g.createdAt),
+      statusLabel: g.status,
+      status: g.status,
+      isHost: Boolean(g.isHost),
+      meetingPoint: g.meetingPoint,
+      offlinePaymentMode: g.offlinePaymentMode,
+      participantCount: g.participantCount,
+      deliveryFee: Number(g.deliveryFee ?? 0),
+      myDeliveryShare: Number(g.myDeliveryShare ?? 0),
+      platformFeeSnapshot: Number(g.platformFeeSnapshot ?? 0),
+      myItems: g.myItems || [],
+      reorderItems: (g.myItems || []).map((i: any) => ({
+        productId: i.productId,
+        name: i.name,
+        price: Number(i.price),
+        qty: i.qty,
+        store: g.store,
+      })),
+    }));
+
+    const mappedNotifs: NotificationItem[] = (notifsRes || []).map((n) => ({
+      id: n.id,
+      hostName: n.hostName,
+      hostHandle: n.hostHandle,
+      store: n.store,
+      meetingPoint: n.meetingPoint,
+      groupId: n.groupId,
+      timeAgo: formatTimeAgo(n.createdAt),
+      unread: Boolean(n.unread),
+      kind: n.kind,
+      customMessage: n.customMessage,
+    }));
+
+    setState((prev) => ({
+      ...prev,
+      cart: mappedCart,
+      campusUsers: mappedFollowing,
+      groupOrders: mappedGroups,
+      activeGroupId:
+        prev.activeGroupId && mappedGroups.some((g) => g.id === prev.activeGroupId)
+          ? prev.activeGroupId
+          : mappedGroups[0]?.id ?? '',
+      individualOrders: mappedIndividual,
+      historicalGroupRuns: mappedGroupRuns,
+      notifications: mappedNotifs,
+    }));
+  }, []);
+
+  const loadRestaurantData = useCallback(async () => {
+    const [profile, products, orders] = await Promise.all([
+      apiRequest<RestaurantRecord>('/restaurant/profile'),
+      apiRequest<Product[]>('/restaurant/products'),
+      apiRequest<any[]>('/restaurant/orders'),
+    ]);
+
+    setState((prev) => ({
+      ...prev,
+      assignedRestaurant: profile,
+      products,
+      restaurantOrders: (orders || []).map((o) => ({
+        id: o.id,
+        label: o.label,
+        isGroup: Boolean(o.isGroup),
+        groupId: o.groupId || undefined,
+        customerOrHostName: o.customerOrHostName,
+        customerOrHostHandle: o.customerOrHostHandle,
+        meetingPoint: o.meetingPoint,
+        store: o.store,
+        items: o.items || [],
+        total: Number(o.total),
+        status: o.status,
+        assignedDeliveryBoyId: o.assignedDeliveryBoyId || undefined,
+        otp: '',
+      })),
+    }));
+  }, []);
+
+  const loadDeliveryData = useCallback(async () => {
+    const assignments = await apiRequest<any[]>('/delivery/assignments');
+    setState((prev) => ({
+      ...prev,
+      deliveryAssignments: (assignments || []).map((a) => ({
+        id: a.id,
+        code: a.code,
+        referenceCode: a.referenceCode,
+        store: a.store,
+        meetingPoint: a.meetingPoint,
+        hostName: a.hostName,
+        hostHandle: a.hostHandle,
+        deliveryBoyId: a.deliveryBoyId,
+        deliveryBoyName: a.deliveryBoyName,
+        itemsSummary: a.itemsSummary || [],
+        cashToCollect: Number(a.cashToCollect ?? 0),
+        otp: '',
+        failedAttempts: Number(a.failedAttempts ?? 0),
+        status: a.status,
+        completedAtLabel: a.completedAt ? `Completed at ${formatClockLabel(a.completedAt)}` : undefined,
+      })),
+    }));
+  }, []);
+
+  const loadAdminData = useCallback(async () => {
+    const [overview, users, restaurants, staff, ads, charge, logs] = await Promise.all([
+      apiRequest<any>('/admin/overview'),
+      apiRequest<any[]>('/admin/users'),
+      apiRequest<RestaurantRecord[]>('/admin/restaurants'),
+      apiRequest<DeliveryStaff[]>('/admin/delivery-staff'),
+      apiRequest<CampusAd[]>('/admin/ads'),
+      apiRequest<{ amountInr: number }>('/admin/charges'),
+      apiRequest<AuditLogEntry[]>('/admin/audit-logs'),
+    ]);
+
+    setState((prev) => ({
+      ...prev,
+      restaurants,
+      deliveryStaff: staff,
+      ads,
+      platformFee: Number(charge?.amountInr ?? 0),
+      accounts: (users || []).map((u) => ({
+        id: u.id,
+        name: u.name,
+        identifier: u.handle,
+        email: u.email,
+        role: mapRoleLabel(u.role),
+        status: u.status,
+      })),
+      auditLogs: logs || [],
+      restaurantOrders: (overview?.readyOrders || []).map((o: any) => ({
+        id: o.id,
+        label: o.label,
+        isGroup: o.label?.startsWith('Group'),
+        customerOrHostName: '',
+        customerOrHostHandle: '',
+        meetingPoint: o.meetingPoint,
+        store: o.store,
+        items: [],
+        total: 0,
+        status: 'Ready for Pickup',
+        assignedDeliveryBoyId: o.assignedDeliveryBoyId || undefined,
+        otp: '',
+      })),
+      groupOrders: Array.from({ length: overview?.openGroupOrdersCount || 0 }, (_, idx) => ({
+        id: `open-${idx}`,
+        code: '',
+        store: '',
+        hostName: '',
+        hostHandle: '',
+        meetingPoint: '',
+        deliveryFee: 0,
+        platformFeeSnapshot: 0,
+        offlinePaymentMode: 'Cash at meeting point',
+        deadlineAt: Date.now() + 60000,
+        closesAtLabel: '',
+        status: 'open',
+        otp: '',
+        participants: [],
+      })),
+    }));
+  }, []);
+
+  const refreshRoleData = useCallback(
+    async (role: UserRole) => {
+      await loadPublicCatalogue();
+      if (role === 'customer') await loadCustomerData();
+      else if (role === 'restaurant') await loadRestaurantData();
+      else if (role === 'delivery') await loadDeliveryData();
+      else if (role === 'admin') await loadAdminData();
+    },
+    [loadPublicCatalogue, loadCustomerData, loadRestaurantData, loadDeliveryData, loadAdminData]
+  );
+
+  const connectSocket = useCallback(
+    (role: UserRole) => {
+      if (socketRef.current) {
+        socketRef.current.disconnect();
+        socketRef.current = null;
+      }
+      const token = getAuthToken();
+      if (!token) return;
+
+      const socket = io(API_ORIGIN, {
+        auth: { token },
+        transports: ['websocket', 'polling'],
+      });
+
+      socket.on('group:created', () => {
+        refreshRoleData(role).catch(() => {});
+      });
+      socket.on('group:updated', () => {
+        refreshRoleData(role).catch(() => {});
+      });
+      socket.on('order:updated', () => {
+        refreshRoleData(role).catch(() => {});
+      });
+      socket.on('delivery:assigned', () => {
+        refreshRoleData(role).catch(() => {});
+      });
+
+      socketRef.current = socket;
+    },
+    [refreshRoleData]
+  );
+
+  const refreshAllData = useCallback(async () => {
+    setState((prev) => ({ ...prev, loadingData: true, apiError: null }));
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Ignore storage quota errors
+      const token = getAuthToken();
+      if (!token) {
+        await loadPublicCatalogue();
+        setState((prev) => ({ ...prev, session: GUEST_SESSION, authReady: true, loadingData: false }));
+        return;
+      }
+
+      const me = await apiRequest<any>('/users/me');
+      const nextSession: CurrentSession = {
+        id: me.id,
+        role: me.role,
+        name: me.name,
+        handle: me.handle,
+        email: me.email,
+        bio: me.bio || '',
+        initials: me.initials,
+        authenticated: true,
+      };
+      setState((prev) => ({
+        ...prev,
+        session: nextSession,
+        followersCount: Number(me.followersCount ?? 0),
+        followingCount: Number(me.followingCount ?? 0),
+        authReady: true,
+      }));
+      await refreshRoleData(me.role);
+      connectSocket(me.role);
+      setState((prev) => ({ ...prev, loadingData: false }));
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        setAuthToken(null);
+      }
+      try {
+        await loadPublicCatalogue();
+      } catch {
+        // Backend unreachable
+      }
+      setState((prev) => ({
+        ...prev,
+        session: GUEST_SESSION,
+        authReady: true,
+        loadingData: false,
+        apiError: err instanceof Error ? err.message : 'Unable to reach backend server.',
+      }));
     }
-  }, [state]);
+  }, [loadPublicCatalogue, refreshRoleData, connectSocket]);
+
+  useEffect(() => {
+    refreshAllData();
+    return () => {
+      socketRef.current?.disconnect();
+      socketRef.current = null;
+    };
+  }, [refreshAllData]);
 
   const navigate = (route: AppRoute, options?: { groupId?: string; store?: StoreName }) => {
     const targetPath = ROUTE_TO_PATH[route] ?? '/';
@@ -326,247 +712,240 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
     return match ? match.deliveryFee : 40;
   };
 
-  const loginAsRole = (role: UserRole, email?: string): { ok: boolean; error?: string } => {
-    const cleanEmail = email?.trim().toLowerCase();
-    if (cleanEmail) {
-      const matchedAcc = state.accounts.find((a) => a.email.toLowerCase() === cleanEmail);
-      if (matchedAcc && matchedAcc.status === 'Suspended') {
-        return { ok: false, error: 'This account is suspended. Please contact a platform administrator.' };
-      }
-    }
-
-    const roleMeta: Record<
-      UserRole,
-      { name: string; handle: string; defaultEmail: string; bio: string; initials: string; route: AppRoute }
-    > = {
-      customer: {
-        name: 'Ananya Sharma',
-        handle: '@ananya_24',
-        defaultEmail: 'customer@rituals.local',
-        bio: 'B.Tech CSE · Block B Hostel',
-        initials: 'AS',
-        route: 'customer-home',
-      },
-      restaurant: {
-        name: 'Canteen Express Manager',
-        handle: '@canteen_mgr',
-        defaultEmail: 'manager@rituals.local',
-        bio: 'Partner Kitchen Operations',
-        initials: 'CE',
-        route: 'restaurant',
-      },
-      delivery: {
-        name: 'Vikram Singh',
-        handle: '@vikram_del',
-        defaultEmail: 'delivery@rituals.local',
-        bio: 'Campus Handoff Fleet',
-        initials: 'VS',
-        route: 'delivery',
-      },
-      admin: {
-        name: 'Platform Admin',
-        handle: '@admin',
-        defaultEmail: 'admin@rituals.local',
-        bio: 'Rituals Operations & Governance',
-        initials: 'AD',
-        route: 'admin',
-      },
+  const completeAuthSession = async (token: string, user: any) => {
+    setAuthToken(token);
+    const nextSession: CurrentSession = {
+      id: user.id,
+      role: user.role,
+      name: user.name,
+      handle: user.handle,
+      email: user.email,
+      bio: user.bio || '',
+      initials: user.initials,
+      authenticated: true,
     };
-    const meta = roleMeta[role];
-    const targetPath = ROUTE_TO_PATH[meta.route];
+    const home = ROLE_HOME_ROUTE[nextSession.role] ?? 'customer-home';
+    const targetPath = ROUTE_TO_PATH[home];
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath);
     }
     setState((prev) => ({
       ...prev,
-      session: {
-        role,
-        name: meta.name,
-        handle: meta.handle,
-        email: email?.trim() || meta.defaultEmail,
-        bio: meta.bio,
-        initials: meta.initials,
-      },
-      route: meta.route,
+      session: nextSession,
+      route: home,
+      loadingData: true,
     }));
-    return { ok: true };
+    await refreshRoleData(nextSession.role);
+    connectSocket(nextSession.role);
+    setState((prev) => ({ ...prev, loadingData: false }));
   };
 
-  const checkRegistrationConflict = (email: string, handle: string): string | null => {
-    const cleanEmail = email.trim().toLowerCase();
-    const rawHandle = handle.trim().toLowerCase();
-    const cleanHandle = rawHandle.startsWith('@') ? rawHandle : `@${rawHandle}`;
-
-    if (state.accounts.some((a) => a.email.toLowerCase() === cleanEmail)) {
-      return 'An account with this email address already exists.';
+  const loginWithCredentials = async ({
+    email,
+    password,
+    role,
+  }: {
+    email: string;
+    password: string;
+    role?: UserRole;
+  }): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const data = await apiRequest<{ token: string; user: any }>('/auth/login', {
+        method: 'POST',
+        body: { email: email.trim(), password, role },
+        auth: false,
+      });
+      await completeAuthSession(data.token, data.user);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Sign in failed.' };
     }
-    if (
-      state.accounts.some((a) => a.identifier.toLowerCase() === cleanHandle) ||
-      state.campusUsers.some((u) => u.handle.toLowerCase() === cleanHandle)
-    ) {
-      return 'This public User ID is already taken. Please choose another handle.';
-    }
-    return null;
   };
 
-  const registerCustomer = (name: string, handle: string, email: string): { ok: boolean; error?: string } => {
-    const conflict = checkRegistrationConflict(email, handle);
-    if (conflict) {
-      return { ok: false, error: conflict };
-    }
-    const cleanHandle = handle.trim().startsWith('@') ? handle.trim() : `@${handle.trim()}`;
-    const cleanName = name.trim() || 'New Student';
-    const parts = cleanName.split(/\s+/);
-    const initials = parts.length >= 2 ? `${parts[0][0]}${parts[1][0]}`.toUpperCase() : cleanName.slice(0, 2).toUpperCase();
-
-    const newAcc: ManagedAccount = {
-      id: `acc-${Date.now()}`,
-      name: cleanName,
-      identifier: cleanHandle,
-      email: email.trim(),
-      role: 'Customer',
-      status: 'Verified',
-    };
-
-    const targetPath = ROUTE_TO_PATH['customer-home'];
+  const logout = () => {
+    setAuthToken(null);
+    socketRef.current?.disconnect();
+    socketRef.current = null;
+    const targetPath = ROUTE_TO_PATH.login;
     window.history.pushState({}, '', targetPath);
-
     setState((prev) => ({
       ...prev,
-      accounts: [newAcc, ...prev.accounts],
-      session: {
-        role: 'customer',
-        name: cleanName,
-        handle: cleanHandle,
-        email: email.trim(),
-        bio: 'Campus Member',
-        initials,
-      },
-      route: 'customer-home',
-    }));
-    return { ok: true };
-  };
-
-  const updateProfile = (name: string, bio: string) => {
-    const cleanName = name.trim();
-    if (!cleanName) return;
-    const parts = cleanName.split(/\s+/);
-    const initials = parts.length >= 2 ? `${parts[0][0]}${parts[1][0]}`.toUpperCase() : cleanName.slice(0, 2).toUpperCase();
-    setState((prev) => ({
-      ...prev,
-      session: {
-        ...prev.session,
-        name: cleanName,
-        bio: bio.trim(),
-        initials,
-      },
+      session: GUEST_SESSION,
+      route: 'login',
+      cart: [],
+      groupOrders: [],
+      individualOrders: [],
+      historicalGroupRuns: [],
+      notifications: [],
+      campusUsers: [],
+      restaurantOrders: [],
+      deliveryAssignments: [],
+      accounts: [],
+      auditLogs: [],
     }));
   };
 
-  const addToCart = (product: Product, qty = 1): { ok: boolean; message?: string } => {
-    if (!product.available) {
-      return { ok: false, message: 'Unavailable products cannot be added to cart.' };
+  const requestRegistrationOtp = async (params: {
+    name: string;
+    handle: string;
+    email: string;
+    password: string;
+  }) => {
+    try {
+      const data = await apiRequest<{ expiresInSeconds: number }>('/auth/register', {
+        method: 'POST',
+        body: params,
+        auth: false,
+      });
+      return { ok: true, expiresInSeconds: data.expiresInSeconds };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Registration failed.' };
     }
-    if (qty < 1 || !Number.isInteger(qty)) {
-      return { ok: false, message: 'Quantity must be a positive integer.' };
+  };
+
+  const resendRegistrationOtp = async (email: string) => {
+    try {
+      const data = await apiRequest<{ resendsRemaining: number }>('/auth/resend-otp', {
+        method: 'POST',
+        body: { email },
+        auth: false,
+      });
+      return { ok: true, resendsRemaining: data.resendsRemaining };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Could not resend OTP.' };
     }
-    setState((prev) => {
-      const existing = prev.cart.find((item) => item.productId === product.id);
-      const nextCart = existing
-        ? prev.cart.map((item) => (item.productId === product.id ? { ...item, qty: item.qty + qty } : item))
-        : [
-            ...prev.cart,
-            {
-              productId: product.id,
-              name: product.name,
-              price: product.price,
-              qty,
-              store: product.store,
-            },
-          ];
-      return { ...prev, cart: nextCart };
-    });
-    return { ok: true };
   };
 
-  const updateCartQty = (productId: string, delta: number) => {
-    setState((prev) => ({
-      ...prev,
-      cart: prev.cart
-        .map((item) => (item.productId === productId ? { ...item, qty: item.qty + delta } : item))
-        .filter((item) => item.qty > 0),
-    }));
+  const verifyRegistrationOtp = async (params: { email: string; otp: string }) => {
+    try {
+      const data = await apiRequest<{ token: string; user: any }>('/auth/verify-otp', {
+        method: 'POST',
+        body: params,
+        auth: false,
+      });
+      await completeAuthSession(data.token, data.user);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'OTP verification failed.' };
+    }
   };
 
-  const replaceCartWithItems = (items: CartItem[], store?: StoreName) => {
-    window.history.pushState({}, '', ROUTE_TO_PATH['customer-home']);
-    setState((prev) => ({
-      ...prev,
-      cart: items,
-      activeStore: store ?? prev.activeStore,
-      route: 'customer-home',
-    }));
+  const updateProfile = async (name: string, bio: string) => {
+    try {
+      const updated = await apiRequest<any>('/users/me', {
+        method: 'PATCH',
+        body: { name: name.trim(), bio: bio.trim() },
+      });
+      setState((prev) => ({
+        ...prev,
+        session: { ...prev.session, name: updated.name, bio: updated.bio || '', initials: updated.initials },
+      }));
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Update failed.' };
+    }
   };
 
-  const placeIndividualOrder = (params?: {
+  const addToCart = async (product: Product, qty = 1) => {
+    if (!state.session.authenticated) {
+      navigate('login');
+      return { ok: false, message: 'Please sign in as a customer to add items to cart.' };
+    }
+    try {
+      const cartData = await apiRequest<{ items: any[] }>('/cart/items', {
+        method: 'POST',
+        body: { productId: product.id, qty },
+      });
+      setState((prev) => ({
+        ...prev,
+        cart: (cartData.items || []).map((i) => ({
+          productId: i.productId,
+          name: i.name,
+          price: Number(i.price),
+          qty: i.qty,
+          store: i.store,
+        })),
+      }));
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : 'Could not add item to cart.' };
+    }
+  };
+
+  const updateCartQty = async (productId: string, delta: number) => {
+    const existing = state.cart.find((i) => i.productId === productId);
+    if (!existing) return;
+    const nextQty = Math.max(0, existing.qty + delta);
+    try {
+      const cartData = await apiRequest<{ items: any[] }>(`/cart/items/${productId}`, {
+        method: 'PATCH',
+        body: { qty: nextQty },
+      });
+      setState((prev) => ({
+        ...prev,
+        cart: (cartData.items || []).map((i) => ({
+          productId: i.productId,
+          name: i.name,
+          price: Number(i.price),
+          qty: i.qty,
+          store: i.store,
+        })),
+      }));
+    } catch {
+      // Reload authoritative cart on failure
+      await loadCustomerData();
+    }
+  };
+
+  const replaceCartWithItems = async (items: CartItem[], store?: StoreName) => {
+    if (!state.session.authenticated) {
+      navigate('login');
+      return;
+    }
+    try {
+      const cartData = await apiRequest<{ items: any[] }>('/cart', {
+        method: 'PUT',
+        body: { items: items.map((i) => ({ productId: i.productId, qty: i.qty })) },
+      });
+      window.history.pushState({}, '', ROUTE_TO_PATH['customer-home']);
+      setState((prev) => ({
+        ...prev,
+        cart: (cartData.items || []).map((i) => ({
+          productId: i.productId,
+          name: i.name,
+          price: Number(i.price),
+          qty: i.qty,
+          store: i.store,
+        })),
+        activeStore: store ?? prev.activeStore,
+        route: 'customer-home',
+      }));
+    } catch {
+      navigate('customer-home');
+    }
+  };
+
+  const placeIndividualOrder = async (params?: {
     meetingPoint?: string;
     paymentMode?: OfflinePaymentMode;
-  }): IndividualOrder | null => {
-    if (state.cart.length === 0) return null;
-    const meetingPoint = params?.meetingPoint?.trim() || 'Admin Block Arch';
-    const offlinePaymentMode = params?.paymentMode ?? 'Cash at meeting point';
-
-    const subtotal = state.cart.reduce((sum, i) => sum + i.price * i.qty, 0);
-    const store = state.cart[0]?.store ?? state.activeStore;
-    const deliveryFee = getStoreDeliveryFee(store);
-    const platformFee = state.platformFee;
-    const total = subtotal + platformFee + deliveryFee;
-    const num = Math.floor(8821 + Math.random() * 900);
-    const code = `#ORD-${num}`;
-    const otp = String(Math.floor(1000 + Math.random() * 9000));
-
-    const newOrder: IndividualOrder = {
-      id: `ord-${num}`,
-      code,
-      store,
-      customerName: state.session.name,
-      customerHandle: state.session.handle,
-      meetingPoint,
-      offlinePaymentMode,
-      items: state.cart.map((i) => ({ name: i.name, qty: i.qty, price: i.price })),
-      subtotal,
-      platformFee,
-      deliveryFee,
-      total,
-      status: 'Pending Accept',
-      createdAtLabel: 'Just now',
-      otp,
-    };
-
-    const incomingOrder: RestaurantIncomingOrder = {
-      id: `rest-${num}`,
-      label: `Individual ${code}`,
-      isGroup: false,
-      customerOrHostName: state.session.name,
-      customerOrHostHandle: state.session.handle,
-      meetingPoint,
-      store,
-      items: state.cart.map((i) => ({ name: i.name, qty: i.qty })),
-      total,
-      status: 'Pending Accept',
-      otp,
-    };
-
-    setState((prev) => ({
-      ...prev,
-      individualOrders: [newOrder, ...prev.individualOrders],
-      restaurantOrders: [incomingOrder, ...prev.restaurantOrders],
-    }));
-
-    return newOrder;
+  }): Promise<{ ok: boolean; order?: IndividualOrder; error?: string }> => {
+    try {
+      const order = await apiRequest<any>('/orders', {
+        method: 'POST',
+        body: {
+          meetingPoint: params?.meetingPoint?.trim() || 'Admin Block Arch',
+          offlinePaymentMode: params?.paymentMode ?? 'Cash at meeting point',
+          idempotencyKey: `ord-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        },
+      });
+      await loadCustomerData();
+      return { ok: true, order };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Checkout failed.' };
+    }
   };
 
-  const createGroupOrder = ({
+  const createGroupOrder = async ({
     store,
     meetingPoint,
     windowMinutes,
@@ -576,751 +955,394 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
     meetingPoint: string;
     windowMinutes: number;
     paymentMode?: OfflinePaymentMode;
-  }): { ok: boolean; group?: GroupOrder; error?: string } => {
-    if (!Number.isFinite(windowMinutes) || windowMinutes < 1) {
-      return { ok: false, error: 'Join deadline must be at least 1 minute in the future.' };
-    }
-    if (!meetingPoint.trim()) {
-      return { ok: false, error: 'Please specify a common campus meeting point.' };
-    }
-
-    const num = Math.floor(411 + Math.random() * 500);
-    const id = `grp-${num}`;
-    const code = `#GRP-${num}`;
-    const otp = String(Math.floor(1000 + Math.random() * 9000));
-    const current = Date.now();
-    const deadlineAt = current + windowMinutes * 60 * 1000;
-    const closeDate = new Date(deadlineAt);
-    const closesAtLabel = `Closes at ${closeDate.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })} IST`;
-
-    const hostItems =
-      state.cart.length > 0
-        ? state.cart.map((i) => ({ name: i.name, qty: i.qty, price: i.price }))
-        : [{ name: 'Masala Bun & Chai', qty: 1, price: 45 }];
-
-    const newGroup: GroupOrder = {
-      id,
-      code,
-      store,
-      hostName: state.session.name,
-      hostHandle: state.session.handle,
-      meetingPoint: meetingPoint.trim(),
-      deliveryFee: getStoreDeliveryFee(store),
-      platformFeeSnapshot: state.platformFee,
-      offlinePaymentMode: paymentMode,
-      deadlineAt,
-      closesAtLabel,
-      status: 'open',
-      otp,
-      participants: [
-        {
-          name: state.session.name,
-          handle: state.session.handle,
-          initials: state.session.initials,
-          isHost: true,
-          joinedAtLabel: new Date(current).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }),
-          joinedAtMs: current,
-          items: hostItems,
-        },
-      ],
-    };
-
-    const newNotif: NotificationItem = {
-      id: `notif-${Date.now()}`,
-      hostName: state.session.name,
-      hostHandle: state.session.handle,
-      store,
-      meetingPoint: newGroup.meetingPoint,
-      groupId: id,
-      timeAgo: 'Just now',
-      unread: true,
-      kind: 'group_open',
-    };
-
-    window.history.pushState({}, '', ROUTE_TO_PATH['group-detail']);
-
-    setState((prev) => ({
-      ...prev,
-      groupOrders: [newGroup, ...prev.groupOrders],
-      notifications: [newNotif, ...prev.notifications],
-      activeGroupId: id,
-      route: 'group-detail',
-    }));
-
-    return { ok: true, group: newGroup };
-  };
-
-  const joinGroupWithCart = (groupId: string): { ok: boolean; message: string } => {
-    const group = state.groupOrders.find((g) => g.id === groupId);
-    if (!group) return { ok: false, message: 'Group order not found.' };
-    if (group.status !== 'open' || group.deadlineAt <= Date.now()) {
-      return { ok: false, message: 'Deadline reached. Late joins and edits are rejected.' };
-    }
-    if (state.cart.length === 0) {
-      return { ok: false, message: 'Add items to your cart first to join or update your items.' };
-    }
-
-    const itemsFromCart = state.cart.map((i) => ({ name: i.name, qty: i.qty, price: i.price }));
-    const current = Date.now();
-    const nowLabel = new Date(current).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
-
-    setState((prev) => ({
-      ...prev,
-      groupOrders: prev.groupOrders.map((g) => {
-        if (g.id !== groupId) return g;
-        const exists = g.participants.some((p) => p.handle === prev.session.handle);
-        if (exists) {
-          return {
-            ...g,
-            participants: g.participants.map((p) =>
-              p.handle === prev.session.handle ? { ...p, items: itemsFromCart, joinedAtLabel: nowLabel } : p
-            ),
-          };
-        }
-        return {
-          ...g,
-          participants: [
-            ...g.participants,
-            {
-              name: prev.session.name,
-              handle: prev.session.handle,
-              initials: prev.session.initials,
-              isHost: false,
-              joinedAtLabel: nowLabel,
-              joinedAtMs: current,
-              items: itemsFromCart,
-            },
-          ],
-        };
-      }),
-    }));
-
-    return { ok: true, message: 'Your items have been synced to the group order.' };
-  };
-
-  const updateGroupParticipantItems = (
-    groupId: string,
-    items: GroupParticipantItem[]
-  ): { ok: boolean; message: string } => {
-    const group = state.groupOrders.find((g) => g.id === groupId);
-    if (!group) return { ok: false, message: 'Group order not found.' };
-    if (group.status !== 'open' || group.deadlineAt <= Date.now()) {
-      return { ok: false, message: 'Group order is closed; item changes are no longer accepted.' };
-    }
-    const cleanItems = items.filter((i) => i.qty > 0);
-    if (cleanItems.length === 0) {
-      return { ok: false, message: 'Keep at least one item in your order or leave the group.' };
-    }
-
-    const current = Date.now();
-    const nowLabel = new Date(current).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
-
-    setState((prev) => ({
-      ...prev,
-      groupOrders: prev.groupOrders.map((g) => {
-        if (g.id !== groupId) return g;
-        const exists = g.participants.some((p) => p.handle === prev.session.handle);
-        if (exists) {
-          return {
-            ...g,
-            participants: g.participants.map((p) =>
-              p.handle === prev.session.handle ? { ...p, items: cleanItems, joinedAtLabel: nowLabel } : p
-            ),
-          };
-        }
-        return {
-          ...g,
-          participants: [
-            ...g.participants,
-            {
-              name: prev.session.name,
-              handle: prev.session.handle,
-              initials: prev.session.initials,
-              isHost: false,
-              joinedAtLabel: nowLabel,
-              joinedAtMs: current,
-              items: cleanItems,
-            },
-          ],
-        };
-      }),
-    }));
-    return { ok: true, message: 'Participant items updated and fee split recalculated.' };
-  };
-
-  const leaveGroup = (groupId: string): { ok: boolean; message: string } => {
-    const group = state.groupOrders.find((g) => g.id === groupId);
-    if (!group) return { ok: false, message: 'Group order not found.' };
-    if (group.status !== 'open' || group.deadlineAt <= Date.now()) {
-      return { ok: false, message: 'Cannot leave after the group join deadline has closed.' };
-    }
-    if (group.hostHandle === state.session.handle) {
-      return { ok: false, message: 'Host cannot leave their own group order.' };
-    }
-
-    setState((prev) => ({
-      ...prev,
-      groupOrders: prev.groupOrders.map((g) =>
-        g.id === groupId
-          ? { ...g, participants: g.participants.filter((p) => p.handle !== prev.session.handle) }
-          : g
-      ),
-    }));
-    return { ok: true, message: 'You left the group order. Delivery fee shares were recalculated.' };
-  };
-
-  const lockGroupForKitchen = (groupId: string) => {
-    const group = state.groupOrders.find((g) => g.id === groupId);
-    if (!group || group.status !== 'open') return;
-
-    const aggregated = new Map<string, number>();
-    let itemsSubtotal = 0;
-    group.participants.forEach((p) => {
-      p.items.forEach((item) => {
-        itemsSubtotal += item.price * item.qty;
-        aggregated.set(item.name, (aggregated.get(item.name) ?? 0) + item.qty);
-      });
-    });
-
-    const incoming: RestaurantIncomingOrder = {
-      id: `rest-${group.id}`,
-      label: `Group ${group.code} · ${group.participants.length} participants`,
-      isGroup: true,
-      groupId: group.id,
-      customerOrHostName: `Host: ${group.hostName}`,
-      customerOrHostHandle: group.hostHandle,
-      meetingPoint: group.meetingPoint,
-      store: group.store,
-      items: Array.from(aggregated.entries()).map(([name, qty]) => ({ name, qty })),
-      total: itemsSubtotal + group.deliveryFee,
-      status: 'Pending Accept',
-      otp: group.otp,
-    };
-
-    const closedTime = new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
-
-    setState((prev) => ({
-      ...prev,
-      groupOrders: prev.groupOrders.map((g) =>
-        g.id === groupId ? { ...g, status: 'preparing', closedAtLabel: closedTime } : g
-      ),
-      restaurantOrders: [incoming, ...prev.restaurantOrders],
-    }));
-  };
-
-  const toggleFollowUser = (handle: string): { ok: boolean; error?: string } => {
-    if (handle.toLowerCase() === state.session.handle.toLowerCase()) {
-      return { ok: false, error: 'You cannot follow your own account.' };
-    }
-    setState((prev) => ({
-      ...prev,
-      campusUsers: prev.campusUsers.map((u) => (u.handle === handle ? { ...u, isFollowing: !u.isFollowing } : u)),
-    }));
-    return { ok: true };
-  };
-
-  const lookupUserByHandle = (rawHandle: string): CampusUser | null => {
-    const clean = rawHandle.trim().toLowerCase();
-    if (!clean) return null;
-    const normalized = clean.startsWith('@') ? clean : `@${clean}`;
-    return state.campusUsers.find((u) => u.handle.toLowerCase() === normalized) ?? null;
-  };
-
-  const markAllNotificationsRead = () => {
-    setState((prev) => ({
-      ...prev,
-      notifications: prev.notifications.map((n) => ({ ...n, unread: false })),
-    }));
-  };
-
-  const markNotificationRead = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      notifications: prev.notifications.map((n) => (n.id === id ? { ...n, unread: false } : n)),
-    }));
-  };
-
-  const advanceRestaurantOrder = (orderId: string, staffId?: string) => {
-    setState((prev) => {
-      const target = prev.restaurantOrders.find((o) => o.id === orderId);
-      if (!target) return prev;
-
-      let nextStatus = target.status;
-      let nextAssignments = prev.deliveryAssignments;
-
-      if (target.status === 'Pending Accept') {
-        nextStatus = 'Preparing';
-      } else if (target.status === 'Preparing') {
-        nextStatus = 'Ready for Pickup';
-        const chosenStaff =
-          prev.deliveryStaff.find((s) => s.id === (staffId || target.assignedDeliveryBoyId)) ??
-          prev.deliveryStaff.find((s) => s.active) ??
-          prev.deliveryStaff[0];
-
-        const delNum = Math.floor(220 + Math.random() * 700);
-        const refCode = target.label.split(' · ')[0];
-        const alreadyAssigned = prev.deliveryAssignments.some((d) => d.referenceCode === refCode);
-        if (!alreadyAssigned && chosenStaff) {
-          const newAssignment: DeliveryAssignment = {
-            id: `del-${delNum}`,
-            code: `#DEL-${delNum}`,
-            referenceCode: refCode,
-            store: target.store,
-            meetingPoint: target.meetingPoint,
-            hostName: target.customerOrHostName.replace(/^Host:\s*/, ''),
-            hostHandle: target.customerOrHostHandle,
-            deliveryBoyId: chosenStaff.id,
-            deliveryBoyName: chosenStaff.name,
-            itemsSummary: target.items.map((i) => `${i.qty}× ${i.name}`),
-            cashToCollect: target.total,
-            otp: target.otp,
-            failedAttempts: 0,
-            status: 'Assigned',
-          };
-          nextAssignments = [newAssignment, ...prev.deliveryAssignments];
-        }
-      }
-
-      return {
-        ...prev,
-        restaurantOrders: prev.restaurantOrders.map((o) =>
-          o.id === orderId ? { ...o, status: nextStatus, assignedDeliveryBoyId: staffId ?? o.assignedDeliveryBoyId } : o
-        ),
-        deliveryAssignments: nextAssignments,
-        groupOrders: target.groupId
-          ? prev.groupOrders.map((g) =>
-              g.id === target.groupId ? { ...g, status: nextStatus === 'Ready for Pickup' ? 'ready' : 'preparing' } : g
-            )
-          : prev.groupOrders,
-        individualOrders: !target.isGroup
-          ? prev.individualOrders.map((o) =>
-              target.label.includes(o.code) ? { ...o, status: nextStatus } : o
-            )
-          : prev.individualOrders,
-      };
-    });
-  };
-
-  const toggleProductStatus = (productId: string) => {
-    setState((prev) => ({
-      ...prev,
-      products: prev.products.map((p) => (p.id === productId ? { ...p, available: !p.available } : p)),
-    }));
-  };
-
-  const addProduct = ({
-    name,
-    price,
-    store,
-    description,
-    imageUrl,
-  }: {
-    name: string;
-    price: number;
-    store: StoreName;
-    description?: string;
-    imageUrl?: string;
   }) => {
-    const newProduct: Product = {
-      id: `prod-${Date.now()}`,
-      store,
-      name: name.trim(),
-      price,
-      description: description?.trim() || 'Freshly added campus kitchen special.',
-      available: true,
-      imageUrl,
-      visualTone: store === 'Juice & Fruit Bar' ? 'citrus' : 'mart',
-    };
-    setState((prev) => ({
-      ...prev,
-      products: [newProduct, ...prev.products],
-    }));
-  };
+    try {
+      const matchedRest = state.restaurants.find((r) => r.name === store);
+      const cartItemsForStore = state.cart
+        .filter((c) => c.store === store)
+        .map((c) => ({ productId: c.productId, qty: c.qty }));
 
-  const editProduct = (
-    productId: string,
-    updates: { name: string; price: number; description: string; available: boolean; imageUrl?: string }
-  ) => {
-    setState((prev) => ({
-      ...prev,
-      products: prev.products.map((p) =>
-        p.id === productId
-          ? {
-              ...p,
-              name: updates.name.trim(),
-              price: updates.price,
-              description: updates.description.trim(),
-              available: updates.available,
-              imageUrl: updates.imageUrl !== undefined ? updates.imageUrl : p.imageUrl,
-            }
-          : p
-      ),
-    }));
-  };
+      const fallbackProd = state.products.find((p) => p.store === store && p.available);
+      const items =
+        cartItemsForStore.length > 0
+          ? cartItemsForStore
+          : fallbackProd
+          ? [{ productId: fallbackProd.id, qty: 1 }]
+          : [];
 
-  const updateDeliveryStatus = (assignmentId: string, nextStatus: DeliveryStatus): { ok: boolean; message: string } => {
-    const target = state.deliveryAssignments.find((a) => a.id === assignmentId);
-    if (!target) return { ok: false, message: 'Assignment not found.' };
+      const created = await apiRequest<any>('/groups', {
+        method: 'POST',
+        body: {
+          storeId: matchedRest?.id,
+          storeName: store,
+          meetingPoint: meetingPoint.trim(),
+          windowMinutes,
+          offlinePaymentMode: paymentMode,
+          items,
+        },
+      });
 
-    const validTransitions: Record<DeliveryStatus, DeliveryStatus[]> = {
-      Assigned: ['Picked Up'],
-      'Picked Up': ['Out for Delivery'],
-      'Out for Delivery': [],
-      'Delivered · OTP Verified': [],
-    };
-
-    if (!validTransitions[target.status].includes(nextStatus)) {
-      return { ok: false, message: 'Out-of-sequence status transition rejected.' };
-    }
-
-    setState((prev) => ({
-      ...prev,
-      deliveryAssignments: prev.deliveryAssignments.map((a) =>
-        a.id === assignmentId ? { ...a, status: nextStatus } : a
-      ),
-      groupOrders: prev.groupOrders.map((g) =>
-        target.referenceCode.includes(g.code) && nextStatus === 'Out for Delivery'
-          ? { ...g, status: 'out_for_delivery' }
-          : g
-      ),
-      individualOrders: prev.individualOrders.map((o) =>
-        target.referenceCode.includes(o.code) && nextStatus === 'Out for Delivery'
-          ? { ...o, status: 'Out for Delivery' }
-          : o
-      ),
-    }));
-    return { ok: true, message: `Delivery status updated to ${nextStatus}.` };
-  };
-
-  const verifyDeliveryOtp = (assignmentId: string, otp: string): { ok: boolean; message: string } => {
-    const assignment = state.deliveryAssignments.find((a) => a.id === assignmentId);
-    if (!assignment) return { ok: false, message: 'Assignment not found.' };
-    if (assignment.status === 'Delivered · OTP Verified') {
-      return { ok: false, message: 'Completed delivery OTP cannot be reused.' };
-    }
-    if (assignment.failedAttempts >= 3) {
-      return {
-        ok: false,
-        message: 'Maximum OTP retry attempts reached (3/3). Please contact Operations/Admin.',
-      };
-    }
-
-    if (otp.trim() !== assignment.otp) {
-      const nextAttempts = assignment.failedAttempts + 1;
+      const mapped = mapGroupDto(created);
+      window.history.pushState({}, '', ROUTE_TO_PATH['group-detail']);
       setState((prev) => ({
         ...prev,
-        deliveryAssignments: prev.deliveryAssignments.map((a) =>
-          a.id === assignmentId ? { ...a, failedAttempts: nextAttempts } : a
-        ),
+        groupOrders: [mapped, ...prev.groupOrders.filter((g) => g.id !== mapped.id)],
+        activeGroupId: mapped.id,
+        route: 'group-detail',
       }));
-      return {
-        ok: false,
-        message: `Invalid delivery OTP (${nextAttempts}/3 attempts used). Please ask ${assignment.hostHandle} to check their in-app code.`,
-      };
+      return { ok: true, group: mapped };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Could not create group order.' };
     }
-
-    const completedTime = new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
-    setState((prev) => ({
-      ...prev,
-      deliveryAssignments: prev.deliveryAssignments.map((a) =>
-        a.id === assignmentId
-          ? { ...a, status: 'Delivered · OTP Verified', completedAtLabel: `Completed at ${completedTime}` }
-          : a
-      ),
-      groupOrders: prev.groupOrders.map((g) =>
-        assignment.referenceCode.includes(g.code) ? { ...g, status: 'delivered' } : g
-      ),
-      individualOrders: prev.individualOrders.map((o) =>
-        assignment.referenceCode.includes(o.code) ? { ...o, status: 'Delivered · OTP verified' } : o
-      ),
-    }));
-
-    return {
-      ok: true,
-      message: `OTP verified! Delivery ${assignment.code} marked complete. Host and participants notified.`,
-    };
   };
 
-  const updatePlatformFee = (fee: number) => {
-    const cleanFee = Math.max(0, Math.round(fee));
-    const entry: AuditLogEntry = {
-      id: `log-${Date.now()}`,
-      actor: state.session.email || 'admin@rituals.local',
-      actorRole: state.session.role,
-      action: `updated Platform Fee to ₹${cleanFee}`,
-      target: 'AdditionalCharge',
-      beforeAfter: `₹${state.platformFee} → ₹${cleanFee}`,
-      timestamp: 'Just now',
-    };
-    setState((prev) => ({
-      ...prev,
-      platformFee: cleanFee,
-      auditLogs: [entry, ...prev.auditLogs],
-    }));
-  };
-
-  const toggleAd = (adId: string) => {
-    setState((prev) => {
-      const target = prev.ads.find((a) => a.id === adId);
-      const nextActive = target ? !target.active : true;
-      const entry: AuditLogEntry = {
-        id: `log-${Date.now()}`,
-        actor: prev.session.email || 'admin@rituals.local',
-        actorRole: prev.session.role,
-        action: `${nextActive ? 'activated' : 'deactivated'} ad ${target?.title ?? ''}`,
-        target: `Advertisement:${adId}`,
-        beforeAfter: `${target?.active ? 'Active' : 'Inactive'} → ${nextActive ? 'Active' : 'Inactive'}`,
-        timestamp: 'Just now',
-      };
-      return {
+  const joinGroupWithCart = async (groupId: string) => {
+    try {
+      const updated = await apiRequest<any>(`/groups/${groupId}/join`, {
+        method: 'POST',
+        body: {
+          items: state.cart.length > 0 ? state.cart.map((c) => ({ productId: c.productId, qty: c.qty })) : undefined,
+        },
+      });
+      const mapped = mapGroupDto(updated);
+      setState((prev) => ({
         ...prev,
-        ads: prev.ads.map((a) => (a.id === adId ? { ...a, active: !a.active } : a)),
-        auditLogs: [entry, ...prev.auditLogs],
-      };
-    });
+        groupOrders: prev.groupOrders.map((g) => (g.id === groupId ? mapped : g)),
+      }));
+      return { ok: true, message: 'Your items have been synced to the group order.' };
+    } catch (err) {
+      await loadCustomerData().catch(() => {});
+      return { ok: false, message: err instanceof Error ? err.message : 'Could not join group order.' };
+    }
   };
 
-  const createAd = (params: {
+  const updateGroupParticipantItems = async (groupId: string, items: { productId: string; qty: number }[]) => {
+    try {
+      const group = state.groupOrders.find((g) => g.id === groupId);
+      const alreadyJoined = group?.participants.some((p) => p.handle === state.session.handle);
+      const endpoint = alreadyJoined ? `/groups/${groupId}/items` : `/groups/${groupId}/join`;
+      const method = alreadyJoined ? 'PUT' : 'POST';
+
+      const updated = await apiRequest<any>(endpoint, {
+        method,
+        body: { items },
+      });
+      const mapped = mapGroupDto(updated);
+      setState((prev) => ({
+        ...prev,
+        groupOrders: prev.groupOrders.map((g) => (g.id === groupId ? mapped : g)),
+      }));
+      return { ok: true, message: 'Participant items updated and fee split recalculated.' };
+    } catch (err) {
+      await loadCustomerData().catch(() => {});
+      return { ok: false, message: err instanceof Error ? err.message : 'Failed to update items.' };
+    }
+  };
+
+  const leaveGroup = async (groupId: string) => {
+    try {
+      const updated = await apiRequest<any>(`/groups/${groupId}/leave`, { method: 'DELETE' });
+      const mapped = mapGroupDto(updated);
+      setState((prev) => ({
+        ...prev,
+        groupOrders: prev.groupOrders.map((g) => (g.id === groupId ? mapped : g)),
+      }));
+      return { ok: true, message: 'You left the group order. Delivery fee shares were recalculated.' };
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : 'Could not leave group.' };
+    }
+  };
+
+  const lockGroupForKitchen = async (groupId: string) => {
+    try {
+      const updated = await apiRequest<any>(`/groups/${groupId}/close`, { method: 'POST' });
+      const mapped = mapGroupDto(updated);
+      setState((prev) => ({
+        ...prev,
+        groupOrders: prev.groupOrders.map((g) => (g.id === groupId ? mapped : g)),
+      }));
+      return { ok: true, message: 'Group closed and sent to the restaurant kitchen!' };
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : 'Failed to close group.' };
+    }
+  };
+
+  const fetchHostGroupOtp = async (groupId: string): Promise<string | null> => {
+    try {
+      const res = await apiRequest<{ otp: string }>(`/groups/${groupId}/otp`);
+      return res.otp;
+    } catch {
+      return null;
+    }
+  };
+
+  const fetchOrderOtp = async (orderId: string): Promise<string | null> => {
+    try {
+      const res = await apiRequest<{ otp: string }>(`/orders/${orderId}/otp`);
+      return res.otp;
+    } catch {
+      return null;
+    }
+  };
+
+  const lookupUserByHandle = async (rawHandle: string) => {
+    try {
+      const u = await apiRequest<any>(`/users/lookup?handle=${encodeURIComponent(rawHandle.trim())}`);
+      return {
+        user: {
+          name: u.name,
+          handle: u.handle,
+          initials: u.initials,
+          email: '',
+          bio: u.bio || '',
+          isFollowing: Boolean(u.isFollowing),
+        },
+      };
+    } catch (err) {
+      return { user: null, error: err instanceof Error ? err.message : 'User lookup failed.' };
+    }
+  };
+
+  const toggleFollowUser = async (handle: string, currentlyFollowing: boolean) => {
+    try {
+      await apiRequest(`/users/${encodeURIComponent(handle)}/follow`, {
+        method: currentlyFollowing ? 'DELETE' : 'POST',
+      });
+      await loadCustomerData();
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Follow action failed.' };
+    }
+  };
+
+  const markAllNotificationsRead = async () => {
+    try {
+      await apiRequest('/notifications/read-all', { method: 'PATCH' });
+      setState((prev) => ({
+        ...prev,
+        notifications: prev.notifications.map((n) => ({ ...n, unread: false })),
+      }));
+    } catch {
+      // Ignore
+    }
+  };
+
+  const markNotificationRead = async (id: string) => {
+    try {
+      await apiRequest(`/notifications/${id}/read`, { method: 'PATCH' });
+      setState((prev) => ({
+        ...prev,
+        notifications: prev.notifications.map((n) => (n.id === id ? { ...n, unread: false } : n)),
+      }));
+    } catch {
+      // Ignore
+    }
+  };
+
+  const advanceRestaurantOrder = async (orderId: string, staffId?: string) => {
+    const target = state.restaurantOrders.find((o) => o.id === orderId);
+    if (!target) return { ok: false, error: 'Order not found.' };
+    const nextStatus = target.status === 'Pending Accept' ? 'Preparing' : 'Ready for Pickup';
+    try {
+      await apiRequest(`/restaurant/orders/${orderId}/status`, {
+        method: 'PATCH',
+        body: { status: nextStatus, deliveryBoyId: nextStatus === 'Ready for Pickup' ? staffId : undefined },
+      });
+      await loadRestaurantData();
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Failed to update order status.' };
+    }
+  };
+
+  const toggleProductStatus = async (product: Product) => {
+    try {
+      await apiRequest(`/restaurant/products/${product.id}`, {
+        method: 'PATCH',
+        body: { available: !product.available },
+      });
+      await loadRestaurantData();
+    } catch {
+      // Ignore
+    }
+  };
+
+  const addProduct = async (params: { name: string; price: number; description?: string; imageFile?: File }) => {
+    try {
+      const form = new FormData();
+      form.append('name', params.name.trim());
+      form.append('priceInr', String(params.price));
+      if (params.description) form.append('description', params.description.trim());
+      if (params.imageFile) form.append('image', params.imageFile);
+
+      await apiRequest('/restaurant/products', { method: 'POST', body: form, isFormData: true });
+      await loadRestaurantData();
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Failed to create product.' };
+    }
+  };
+
+  const editProduct = async (
+    productId: string,
+    updates: { name: string; price: number; description: string; available: boolean; imageFile?: File }
+  ) => {
+    try {
+      const form = new FormData();
+      form.append('name', updates.name.trim());
+      form.append('priceInr', String(updates.price));
+      form.append('description', updates.description.trim());
+      form.append('available', String(updates.available));
+      if (updates.imageFile) form.append('image', updates.imageFile);
+
+      await apiRequest(`/restaurant/products/${productId}`, { method: 'PATCH', body: form, isFormData: true });
+      await loadRestaurantData();
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Failed to update product.' };
+    }
+  };
+
+  const updateDeliveryStatus = async (assignmentId: string, nextStatus: DeliveryStatus) => {
+    try {
+      const updated = await apiRequest<any>(`/delivery/assignments/${assignmentId}/status`, {
+        method: 'PATCH',
+        body: { status: nextStatus },
+      });
+      await loadDeliveryData();
+      return { ok: true, message: `Delivery status updated to ${updated.status}.` };
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : 'Failed to update delivery status.' };
+    }
+  };
+
+  const verifyDeliveryOtp = async (assignmentId: string, otp: string) => {
+    try {
+      const completed = await apiRequest<any>(`/delivery/assignments/${assignmentId}/verify-otp`, {
+        method: 'POST',
+        body: { otp: otp.trim() },
+      });
+      await loadDeliveryData();
+      return { ok: true, message: `OTP verified! Delivery ${completed.code} marked complete.` };
+    } catch (err) {
+      await loadDeliveryData().catch(() => {});
+      return { ok: false, message: err instanceof Error ? err.message : 'OTP verification failed.' };
+    }
+  };
+
+  const updatePlatformFee = async (fee: number) => {
+    await apiRequest('/admin/charges', { method: 'PUT', body: { amountInr: Math.max(0, fee) } });
+    await loadAdminData();
+  };
+
+  const toggleAd = async (adId: string) => {
+    await apiRequest(`/admin/ads/${adId}/status`, { method: 'PATCH' });
+    await loadAdminData();
+  };
+
+  const createAd = async (params: {
     title: string;
     subtitle: string;
     placement: string;
     activeWindow: string;
-    imageUrl?: string;
+    imageFile?: File;
   }) => {
-    const newAd: CampusAd = {
-      id: `ad-${Date.now()}`,
-      title: params.title.trim(),
-      subtitle: params.subtitle.trim(),
-      placement: params.placement.trim() || 'Customer Home',
-      activeWindow: params.activeWindow.trim() || 'All day',
-      active: true,
-      imageUrl: params.imageUrl,
-    };
-    const entry: AuditLogEntry = {
-      id: `log-${Date.now()}`,
-      actor: state.session.email || 'admin@rituals.local',
-      actorRole: state.session.role,
-      action: `created advertisement ${newAd.title}`,
-      target: `Advertisement:${newAd.id}`,
-      beforeAfter: 'New → Active',
-      timestamp: 'Just now',
-    };
-    setState((prev) => ({
-      ...prev,
-      ads: [newAd, ...prev.ads],
-      auditLogs: [entry, ...prev.auditLogs],
-    }));
+    try {
+      const form = new FormData();
+      form.append('title', params.title.trim());
+      form.append('subtitle', params.subtitle.trim());
+      form.append('placement', params.placement.trim() || 'Customer Home');
+      form.append('activeWindow', params.activeWindow.trim() || 'All day');
+      if (params.imageFile) form.append('image', params.imageFile);
+
+      await apiRequest('/admin/ads', { method: 'POST', body: form, isFormData: true });
+      await loadAdminData();
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Failed to create ad.' };
+    }
   };
 
-  const toggleAccountStatus = (accountId: string) => {
-    setState((prev) => {
-      const target = prev.accounts.find((a) => a.id === accountId);
-      if (!target) return prev;
-      const isSuspended = target.status === 'Suspended';
-      const nextStatus: ManagedAccount['status'] = isSuspended
-        ? target.role === 'Customer'
-          ? 'Verified'
-          : 'Active'
-        : 'Suspended';
-      const entry: AuditLogEntry = {
-        id: `log-${Date.now()}`,
-        actor: prev.session.email || 'admin@rituals.local',
-        actorRole: prev.session.role,
-        action: `${isSuspended ? 'reactivated' : 'suspended'} ${target.name} (${target.identifier})`,
-        target: `User:${target.identifier}`,
-        beforeAfter: `${target.status} → ${nextStatus}`,
-        timestamp: 'Just now',
-      };
-      return {
-        ...prev,
-        accounts: prev.accounts.map((a) => (a.id === accountId ? { ...a, status: nextStatus } : a)),
-        auditLogs: [entry, ...prev.auditLogs],
-      };
+  const toggleAccountStatus = async (account: ManagedAccount) => {
+    const nextStatus =
+      account.status === 'Suspended' ? (account.role === 'Customer' ? 'Verified' : 'Active') : 'Suspended';
+    await apiRequest(`/admin/users/${account.id}/status`, {
+      method: 'PATCH',
+      body: { status: nextStatus },
     });
+    await loadAdminData();
   };
 
-  const updateAccountRole = (accountId: string, role: ManagedAccount['role']) => {
-    setState((prev) => {
-      const target = prev.accounts.find((a) => a.id === accountId);
-      if (!target || target.role === role) return prev;
-      const entry: AuditLogEntry = {
-        id: `log-${Date.now()}`,
-        actor: prev.session.email || 'admin@rituals.local',
-        actorRole: prev.session.role,
-        action: `changed role for ${target.name}`,
-        target: `User:${target.identifier}`,
-        beforeAfter: `${target.role} → ${role}`,
-        timestamp: 'Just now',
-      };
-      return {
-        ...prev,
-        accounts: prev.accounts.map((a) => (a.id === accountId ? { ...a, role } : a)),
-        auditLogs: [entry, ...prev.auditLogs],
-      };
+  const updateAccountRole = async (accountId: string, role: ManagedAccount['role']) => {
+    await apiRequest(`/admin/users/${accountId}/role`, {
+      method: 'PATCH',
+      body: { role: mapRoleToBackend(role) },
     });
+    await loadAdminData();
   };
 
-  const createRestaurant = (params: {
+  const createRestaurant = async (params: {
     name: string;
     meetingContext: string;
     deliveryFee: number;
     managerEmail: string;
   }) => {
-    const newRest: RestaurantRecord = {
-      id: `rest-${Date.now()}`,
-      name: params.name.trim(),
-      meetingContext: params.meetingContext.trim(),
-      deliveryFee: Math.max(0, Math.round(params.deliveryFee)),
-      managerEmail: params.managerEmail.trim(),
-      active: true,
-    };
-    const entry: AuditLogEntry = {
-      id: `log-${Date.now()}`,
-      actor: state.session.email || 'admin@rituals.local',
-      actorRole: state.session.role,
-      action: `created restaurant ${newRest.name}`,
-      target: `Restaurant:${newRest.name}`,
-      beforeAfter: `Delivery ₹${newRest.deliveryFee}`,
-      timestamp: 'Just now',
-    };
-    setState((prev) => ({
-      ...prev,
-      restaurants: [...prev.restaurants, newRest],
-      auditLogs: [entry, ...prev.auditLogs],
-    }));
+    try {
+      await apiRequest('/admin/restaurants', {
+        method: 'POST',
+        body: {
+          name: params.name.trim(),
+          meetingContext: params.meetingContext.trim(),
+          deliveryFeeInr: params.deliveryFee,
+          managerEmail: params.managerEmail.trim(),
+        },
+      });
+      await loadAdminData();
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Failed to create restaurant.' };
+    }
   };
 
-  const toggleRestaurantStatus = (restaurantId: string) => {
-    setState((prev) => {
-      const target = prev.restaurants.find((r) => r.id === restaurantId);
-      if (!target) return prev;
-      const nextActive = !target.active;
-      const entry: AuditLogEntry = {
-        id: `log-${Date.now()}`,
-        actor: prev.session.email || 'admin@rituals.local',
-        actorRole: prev.session.role,
-        action: `${nextActive ? 'activated' : 'deactivated'} restaurant ${target.name}`,
-        target: `Restaurant:${target.name}`,
-        beforeAfter: `${target.active ? 'Active' : 'Inactive'} → ${nextActive ? 'Active' : 'Inactive'}`,
-        timestamp: 'Just now',
-      };
-      return {
-        ...prev,
-        restaurants: prev.restaurants.map((r) => (r.id === restaurantId ? { ...r, active: nextActive } : r)),
-        auditLogs: [entry, ...prev.auditLogs],
-      };
-    });
+  const toggleRestaurantStatus = async (restaurantId: string) => {
+    await apiRequest(`/admin/restaurants/${restaurantId}/status`, { method: 'PATCH' });
+    await loadAdminData();
   };
 
-  const createDeliveryStaff = (params: { name: string; email: string; handle: string }) => {
-    const cleanHandle = params.handle.trim().startsWith('@') ? params.handle.trim() : `@${params.handle.trim()}`;
-    const newStaff: DeliveryStaff = {
-      id: `staff-${Date.now()}`,
-      name: params.name.trim(),
-      email: params.email.trim(),
-      handle: cleanHandle,
-      active: true,
-    };
-    const entry: AuditLogEntry = {
-      id: `log-${Date.now()}`,
-      actor: state.session.email || 'admin@rituals.local',
-      actorRole: state.session.role,
-      action: `added delivery boy ${newStaff.name}`,
-      target: `DeliveryStaff:${newStaff.handle}`,
-      beforeAfter: 'New → Active',
-      timestamp: 'Just now',
-    };
-    setState((prev) => ({
-      ...prev,
-      deliveryStaff: [...prev.deliveryStaff, newStaff],
-      auditLogs: [entry, ...prev.auditLogs],
-    }));
+  const createDeliveryStaff = async (params: {
+    name: string;
+    email: string;
+    handle: string;
+    password?: string;
+  }) => {
+    try {
+      await apiRequest('/admin/delivery-staff', {
+        method: 'POST',
+        body: params,
+      });
+      await loadAdminData();
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Failed to create delivery staff.' };
+    }
   };
 
-  const toggleDeliveryStaffStatus = (staffId: string) => {
-    setState((prev) => {
-      const target = prev.deliveryStaff.find((s) => s.id === staffId);
-      if (!target) return prev;
-      const nextActive = !target.active;
-      const entry: AuditLogEntry = {
-        id: `log-${Date.now()}`,
-        actor: prev.session.email || 'admin@rituals.local',
-        actorRole: prev.session.role,
-        action: `${nextActive ? 'activated' : 'deactivated'} delivery boy ${target.name}`,
-        target: `DeliveryStaff:${target.handle}`,
-        beforeAfter: `${target.active ? 'Active' : 'Inactive'} → ${nextActive ? 'Active' : 'Inactive'}`,
-        timestamp: 'Just now',
-      };
-      return {
-        ...prev,
-        deliveryStaff: prev.deliveryStaff.map((s) => (s.id === staffId ? { ...s, active: nextActive } : s)),
-        auditLogs: [entry, ...prev.auditLogs],
-      };
-    });
+  const toggleDeliveryStaffStatus = async (staffId: string) => {
+    await apiRequest(`/admin/delivery-staff/${staffId}/status`, { method: 'PATCH' });
+    await loadAdminData();
   };
 
-  const assignDeliveryBoyToOrder = (orderId: string, staffId: string) => {
-    const order = state.restaurantOrders.find((o) => o.id === orderId);
-    const staff = state.deliveryStaff.find((s) => s.id === staffId);
-    if (!order || !staff) return;
-
-    const refCode = order.label.split(' · ')[0];
-    const existing = state.deliveryAssignments.find((d) => d.referenceCode === refCode);
-    const entry: AuditLogEntry = {
-      id: `log-${Date.now()}`,
-      actor: state.session.email || 'admin@rituals.local',
-      actorRole: state.session.role,
-      action: `assigned ${staff.name} to ${refCode}`,
-      target: `DeliveryAssignment:${refCode}`,
-      beforeAfter: existing ? `${existing.deliveryBoyName} → ${staff.name}` : `Unassigned → ${staff.name}`,
-      timestamp: 'Just now',
-    };
-
-    setState((prev) => {
-      if (existing) {
-        return {
-          ...prev,
-          deliveryAssignments: prev.deliveryAssignments.map((d) =>
-            d.id === existing.id ? { ...d, deliveryBoyId: staff.id, deliveryBoyName: staff.name } : d
-          ),
-          restaurantOrders: prev.restaurantOrders.map((o) =>
-            o.id === orderId ? { ...o, assignedDeliveryBoyId: staff.id } : o
-          ),
-          auditLogs: [entry, ...prev.auditLogs],
-        };
-      }
-      const delNum = Math.floor(220 + Math.random() * 700);
-      const created: DeliveryAssignment = {
-        id: `del-${delNum}`,
-        code: `#DEL-${delNum}`,
-        referenceCode: refCode,
-        store: order.store,
-        meetingPoint: order.meetingPoint,
-        hostName: order.customerOrHostName.replace(/^Host:\s*/, ''),
-        hostHandle: order.customerOrHostHandle,
-        deliveryBoyId: staff.id,
-        deliveryBoyName: staff.name,
-        itemsSummary: order.items.map((i) => `${i.qty}× ${i.name}`),
-        cashToCollect: order.total,
-        otp: order.otp,
-        failedAttempts: 0,
-        status: 'Assigned',
-      };
-      return {
-        ...prev,
-        deliveryAssignments: [created, ...prev.deliveryAssignments],
-        restaurantOrders: prev.restaurantOrders.map((o) =>
-          o.id === orderId ? { ...o, assignedDeliveryBoyId: staff.id } : o
-        ),
-        auditLogs: [entry, ...prev.auditLogs],
-      };
-    });
-  };
-
-  const resetDemoData = () => {
-    const fresh = buildInitialState();
-    window.history.pushState({}, '', '/');
-    setState({ ...fresh, route: 'customer-home' });
+  const assignDeliveryBoyToOrder = async (orderId: string, staffId: string) => {
+    try {
+      await apiRequest(`/admin/orders/${orderId}/assign`, {
+        method: 'POST',
+        body: { deliveryBoyId: staffId },
+      });
+      await loadAdminData();
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Assignment failed.' };
+    }
   };
 
   return (
@@ -1331,9 +1353,12 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
         navigate,
         setActiveStore,
         getStoreDeliveryFee,
-        loginAsRole,
-        registerCustomer,
-        checkRegistrationConflict,
+        refreshAllData,
+        loginWithCredentials,
+        logout,
+        requestRegistrationOtp,
+        resendRegistrationOtp,
+        verifyRegistrationOtp,
         updateProfile,
         addToCart,
         updateCartQty,
@@ -1344,6 +1369,8 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
         updateGroupParticipantItems,
         leaveGroup,
         lockGroupForKitchen,
+        fetchHostGroupOtp,
+        fetchOrderOtp,
         toggleFollowUser,
         lookupUserByHandle,
         markAllNotificationsRead,
@@ -1364,7 +1391,6 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
         createDeliveryStaff,
         toggleDeliveryStaffStatus,
         assignDeliveryBoyToOrder,
-        resetDemoData,
       }}
     >
       {children}

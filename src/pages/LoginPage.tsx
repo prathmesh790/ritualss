@@ -10,14 +10,13 @@ const ROLE_EMAILS: Record<UserRole, string> = {
 };
 
 export function LoginPage() {
-  const { navigate, loginAsRole, resetDemoData } = useRituals();
+  const { navigate, loginWithCredentials } = useRituals();
   const [role, setRole] = useState<UserRole>('customer');
-  const [email, setEmail] = useState<string>(ROLE_EMAILS.customer);
-  const [password, setPassword] = useState<string>('DemoPass#2026');
+  const [email, setEmail] = useState<string>('');
+  const [password, setPassword] = useState<string>('');
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [resetMessage, setResetMessage] = useState(false);
 
   const handleRoleChange = (nextRole: UserRole) => {
     setRole(nextRole);
@@ -25,7 +24,7 @@ export function LoginPage() {
     setAuthError(null);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
 
@@ -39,7 +38,7 @@ export function LoginPage() {
     }
 
     setIsSubmitting(true);
-    const res = loginAsRole(role, email);
+    const res = await loginWithCredentials({ email, password, role });
     setIsSubmitting(false);
     if (!res.ok) {
       setAuthError(res.error || 'Unable to sign in with these credentials.');
@@ -47,11 +46,9 @@ export function LoginPage() {
   };
 
   const handleQuickPortal = (targetRole: UserRole) => {
+    setRole(targetRole);
+    setEmail(ROLE_EMAILS[targetRole]);
     setAuthError(null);
-    const res = loginAsRole(targetRole, ROLE_EMAILS[targetRole]);
-    if (!res.ok) {
-      setAuthError(res.error || 'Account is currently unavailable.');
-    }
   };
 
   return (
@@ -170,7 +167,7 @@ export function LoginPage() {
           {/* Quick Role Portals */}
           <div className="pt-gutter-md border-t border-light-outline-variant flex flex-col gap-gutter-sm">
             <span className="font-label text-label-sm text-light-on-surface-variant">
-              Quick role access (Demo)
+              Fill seeded role email
             </span>
             <div className="grid grid-cols-2 gap-gutter-sm">
               <button
@@ -231,19 +228,7 @@ export function LoginPage() {
 
       <footer className="max-w-[1280px] w-full mx-auto flex flex-col sm:flex-row items-center justify-between gap-gutter-sm font-body text-body-sm text-light-on-surface-variant">
         <span>Rituals Campus Pilot · JWT + Email OTP Authentication</span>
-        <div className="flex items-center gap-gutter-md">
-          {resetMessage && <span className="text-success font-label text-label-sm">Demo data reset!</span>}
-          <button
-            type="button"
-            onClick={() => {
-              resetDemoData();
-              setResetMessage(true);
-            }}
-            className="font-label text-label-sm text-light-on-surface-variant hover:text-light-primary underline cursor-pointer"
-          >
-            Reset demo data
-          </button>
-        </div>
+        <span className="font-mono text-mono-sm">Connected to live API</span>
       </footer>
     </div>
   );
