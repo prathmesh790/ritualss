@@ -14,7 +14,7 @@ async function bootstrap() {
   initSocketServer(httpServer);
   startGroupDeadlineWorker();
 
-  httpServer.listen(env.port, () => {
+  httpServer.listen(env.port, '0.0.0.0', () => {
     logger.info('Rituals backend server listening', {
       port: env.port,
       nodeEnv: env.nodeEnv,
