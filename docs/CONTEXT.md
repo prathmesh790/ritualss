@@ -19,8 +19,8 @@
 - **Authentication strategy:** Stateless JWT Bearer tokens (`Authorization: Bearer <token>`) with bcrypt password hashing and 6-digit time/attempt-limited email registration OTP.
 - **Authorization strategy:** Server-side RBAC (`customer`, `restaurant`, `delivery`, `admin`) + strict resource ownership/assignment checks + host-only delivery OTP privacy.
 - **Important integrations:** SMTP via Nodemailer (registration OTP), Socket.IO (real-time follower alerts & order updates), Multer local filesystem (`uploads/`).
-- **Current implementation status:** Initialized `/docs` context; beginning backend implementation.
-- **Current development phase:** Phase 0/1/1B MVP + P1 features aligned with existing frontend.
+- **Current implementation status:** Complete backend implemented in `backend/` with `17/17` unit & integration tests passing, `seed.js`, and `backend/README.md`.
+- **Current development phase:** MVP (P0) + P1 backend complete; ready for local `.env` provisioning and frontend wiring.
 - **Important constraints:**
   - No online payment gateway in MVP (offline modes only: `Cash at meeting point`, `UPI on handoff (Offline)`).
   - No Maps/GPS/2dsphere radius queries; notifications go only to host's followers.
