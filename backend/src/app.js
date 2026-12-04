@@ -9,6 +9,7 @@ import apiRouter from './routes/index.js';
 
 export function createApp() {
   const app = express();
+  app.set('trust proxy', 1);
 
   if (!fs.existsSync(env.uploadDir)) {
     fs.mkdirSync(env.uploadDir, { recursive: true });

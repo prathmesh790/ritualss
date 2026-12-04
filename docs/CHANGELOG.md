@@ -8,3 +8,4 @@ Added:
   - All 13 Mongoose schemas with integer-paise currency storage and `select: false` secret protection.
   - Repositories, services, controllers, validators, and routes for Auth/OTP, Users/Follows, Catalogue/Ads/Charges, Cart, Individual & Group Orders, Notifications, Restaurant Fulfilment, Delivery OTP Verification, and Admin + Audit Logs.
   - Seed script (`src/scripts/seed.js`), `backend/.env.example`, `backend/README.md`, and unit + integration test suites (`17/17` passing).
+- Added `build` script to `backend/package.json` and `trust proxy` setting to `backend/src/app.js` for Render deployment compatibility.

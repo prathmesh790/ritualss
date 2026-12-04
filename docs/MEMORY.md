@@ -37,7 +37,7 @@
 - Optionally wire `src/store/RitualsContext.tsx` to call the `/api` REST & Socket.IO endpoints.
 
 ## Important Files
-- `backend/src/app.js` — Express app, Helmet/CORS, `/uploads`, `/api` routes, centralized error handler.
+- `backend/src/app.js` — Express app (`trust proxy` enabled for Render/reverse proxies), Helmet/CORS, `/uploads`, `/api` routes, centralized error handler.
 - `backend/src/server.js` — HTTP + Socket.IO + group deadline worker bootstrap.
 - `backend/src/services/groupOrderService.js` — Group lifecycle, follower notifications, atomic deadline closure, fee split.
 - `backend/src/services/deliveryService.js` — Scoped delivery assignments, sequential transitions, host OTP verification.
