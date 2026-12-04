@@ -6,6 +6,7 @@
   "main": "src/server.js",
   "scripts": {
     "dev": "node --watch src/server.js",
+    "build": "node --check src/server.js",
     "start": "node src/server.js",
     "seed": "node src/scripts/seed.js",
     "test": "node --test --test-concurrency=1 tests/unit/feeSplit.test.js tests/unit/otpCrypto.test.js tests/unit/appRoutes.test.js tests/integration/auth.test.js tests/integration/ordersAndGroups.test.js tests/integration/fulfilmentAndAdmin.test.js"
