@@ -2,7 +2,7 @@ import cors from 'cors';
 import express from 'express';
 import fs from 'fs';
 import helmet from 'helmet';
-import { env } from './config/env.js';
+import { corsOriginValidator, env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
 import apiRouter from './routes/index.js';
@@ -23,7 +23,7 @@ export function createApp() {
 
   app.use(
     cors({
-      origin: env.allowedOrigins,
+      origin: corsOriginValidator,
       credentials: true,
     })
   );

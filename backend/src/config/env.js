@@ -21,11 +21,34 @@ if (!jwtSecret || jwtSecret.length < 16) {
 }
 
 const otpEncKey = process.env.OTP_ENCRYPTION_KEY || jwtSecret;
-const frontendOriginRaw = process.env.FRONTEND_URL || 'http://localhost:5173,http://localhost:3000';
-const allowedOrigins = frontendOriginRaw
-  .split(',')
-  .map((o) => o.trim())
-  .filter(Boolean);
+const frontendOriginRaw =
+  process.env.FRONTEND_URL || 'https://ritualss.vercel.app,http://localhost:5173,http://localhost:3000';
+const allowedOrigins = Array.from(
+  new Set([
+    ...frontendOriginRaw
+      .split(',')
+      .map((o) => o.trim().replace(/\/+$/, ''))
+      .filter(Boolean),
+    'https://ritualss.vercel.app',
+    'http://localhost:5173',
+    'http://localhost:3000',
+  ])
+);
+
+const VERCEL_PREVIEW_RE = /^https:\/\/ritualss(?:-[a-z0-9-]+)?\.vercel\.app$/i;
+
+export function isAllowedOrigin(origin) {
+  if (!origin) return true;
+  const normalized = origin.trim().replace(/\/+$/, '');
+  return allowedOrigins.includes(normalized) || VERCEL_PREVIEW_RE.test(normalized);
+}
+
+export function corsOriginValidator(origin, callback) {
+  if (isAllowedOrigin(origin)) {
+    return callback(null, true);
+  }
+  return callback(new Error(`Origin ${origin} not allowed by CORS`));
+}
 
 export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -36,7 +59,7 @@ export const env = {
   jwtSecret,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1d',
   otpEncryptionKey: otpEncKey,
-  frontendUrl: allowedOrigins[0] || 'http://localhost:5173',
+  frontendUrl: allowedOrigins[0] || 'https://ritualss.vercel.app',
   allowedOrigins,
   smtp: {
     host: process.env.SMTP_HOST || '',

@@ -10,3 +10,4 @@ Added:
   - Seed script (`src/scripts/seed.js`), `backend/.env.example`, `backend/README.md`, and unit + integration test suites (`17/17` passing).
 - Added `build` script to `backend/package.json` and `trust proxy` setting to `backend/src/app.js` for Render deployment compatibility.
 - Connected React frontend (`src/store/apiClient.ts`, `src/store/RitualsContext.tsx`, auth/customer/partner/admin pages) to backend `/api` + Socket.IO and added `vercel.json` SPA rewrites.
+- Updated CORS configuration (`env.js`, `app.js`, `socket.js`) to allow `https://ritualss.vercel.app`, Vercel preview URLs (`https://ritualss-*.vercel.app`), and localhost dev origins.

@@ -40,3 +40,13 @@ test('Zod validation returns 400 VALIDATION_ERROR with field errors', async () =
   assert.equal(res.body.code, 'VALIDATION_ERROR');
   assert.ok(res.body.errors.length >= 3);
 });
+
+test('CORS allows https://ritualss.vercel.app origin on preflight and requests', async () => {
+  const res = await request(app)
+    .options('/api/auth/login')
+    .set('Origin', 'https://ritualss.vercel.app')
+    .set('Access-Control-Request-Method', 'POST');
+  assert.equal(res.status, 204);
+  assert.equal(res.headers['access-control-allow-origin'], 'https://ritualss.vercel.app');
+  assert.equal(res.headers['access-control-allow-credentials'], 'true');
+});

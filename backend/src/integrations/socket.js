@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { Server } from 'socket.io';
-import { env } from '../config/env.js';
+import { corsOriginValidator, env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 
 let ioInstance = null;
@@ -16,7 +16,7 @@ export function getUserRoom(userId) {
 export function initSocketServer(httpServer) {
   ioInstance = new Server(httpServer, {
     cors: {
-      origin: env.allowedOrigins,
+      origin: corsOriginValidator,
       credentials: true,
     },
   });

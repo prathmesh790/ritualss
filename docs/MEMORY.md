@@ -7,7 +7,7 @@
 
 ## Completed
 - `/docs` context system (`CONTEXT.md`, `REQUIREMENTS.md`, `ARCHITECTURE.md`, `API_CONTRACT.md`, `DATABASE.md`, `DECISIONS.md`, `BUSINESS_RULES.md`, `SECURITY.md`, `ERROR_HANDLING.md`, `VALIDATION.md`, `TESTING.md`, `DEPLOYMENT.md`, `TODO.md`, `CHANGELOG.md`).
-- Core config (`env.js` supporting `FRONTEND_URL` comma-separated origins for Vite 5173/3000), DB connection, logger with secret redaction, `AppError` + centralized `errorHandler`, JWT `authenticate` + `authorizeRoles`, Zod `validate`, Multer v2 image upload (`JPG`/`PNG`/`WEBP`, <= 2 MB), Nodemailer SMTP integration, Socket.IO user-room server.
+- Core config (`env.js` supporting `https://ritualss.vercel.app`, Vercel previews, and localhost dev origins via `corsOriginValidator`), DB connection, logger with secret redaction, `AppError` + centralized `errorHandler`, JWT `authenticate` + `authorizeRoles`, Zod `validate`, Multer v2 image upload (`JPG`/`PNG`/`WEBP`, <= 2 MB), Nodemailer SMTP integration, Socket.IO user-room server.
 - All 13 Mongoose models (`User`, `FollowRelationship`, `Restaurant`, `Product`, `Cart`, `GroupOrder`, `GroupParticipant`, `Order`, `DeliveryAssignment`, `Notification`, `Advertisement`, `AdditionalCharge`, `AuditLog`).
 - Auth & Email OTP, Users & Follow system, Catalogue/Cart/Ads/Charges, Individual & Group Orders + deterministic integer-paise fee split + background deadline worker, Notifications, Restaurant Manager CRUD & order workflow, Delivery Boy sequential workflow & host-only OTP verification, Admin management & audit logs, `seed.js`, and `backend/README.md`.
 - Tests: `feeSplit.test.js`, `otpCrypto.test.js`, `appRoutes.test.js`, `auth.test.js`, `ordersAndGroups.test.js`, `fulfilmentAndAdmin.test.js` (`17/17` passing).
