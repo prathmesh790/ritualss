@@ -9,3 +9,4 @@ Added:
   - Repositories, services, controllers, validators, and routes for Auth/OTP, Users/Follows, Catalogue/Ads/Charges, Cart, Individual & Group Orders, Notifications, Restaurant Fulfilment, Delivery OTP Verification, and Admin + Audit Logs.
   - Seed script (`src/scripts/seed.js`), `backend/.env.example`, `backend/README.md`, and unit + integration test suites (`17/17` passing).
 - Added `build` script to `backend/package.json` and `trust proxy` setting to `backend/src/app.js` for Render deployment compatibility.
+- Connected React frontend (`src/store/apiClient.ts`, `src/store/RitualsContext.tsx`, auth/customer/partner/admin pages) to backend `/api` + Socket.IO and added `vercel.json` SPA rewrites.

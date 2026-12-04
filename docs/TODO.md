@@ -9,4 +9,4 @@
 - [x] Restaurant Fulfilment, Delivery Assignments, Host-Only Delivery OTP Verification
 - [x] Admin Management & Audit Logs + Seed Script (`src/scripts/seed.js`)
 - [x] Unit & Integration Tests (`17/17` passing) + `backend/README.md`
-- [ ] Optional: Connect frontend (`src/store/RitualsContext.tsx`) Fetch/Socket.IO client to backend `/api` when deploying live
+- [x] Connect frontend (`src/store/RitualsContext.tsx`, `src/store/apiClient.ts`, pages) to backend `/api` & Socket.IO + `vercel.json` SPA rewrites

@@ -2,8 +2,8 @@
 
 ## Current State
 - Backend status: Complete and verified (`17/17` unit & integration tests passing, `seed.js` & `server.js` `/api/health` verified).
-- Current module: All MVP (P0) and follow-up (P1) backend modules complete.
-- Current phase: Ready for frontend integration / local deployment.
+- Frontend status: Wired to backend REST `/api` and Socket.IO via `src/store/apiClient.ts` + `src/store/RitualsContext.tsx`; `tsc --noEmit` and `vite build` pass.
+- Current phase: Ready for git push, Vercel + Render deploy, and Atlas seeding.
 
 ## Completed
 - `/docs` context system (`CONTEXT.md`, `REQUIREMENTS.md`, `ARCHITECTURE.md`, `API_CONTRACT.md`, `DATABASE.md`, `DECISIONS.md`, `BUSINESS_RULES.md`, `SECURITY.md`, `ERROR_HANDLING.md`, `VALIDATION.md`, `TESTING.md`, `DEPLOYMENT.md`, `TODO.md`, `CHANGELOG.md`).
