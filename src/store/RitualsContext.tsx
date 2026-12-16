@@ -85,14 +85,14 @@ export const ROUTE_TO_PATH: Record<AppRoute, string> = {
   delivery: '/delivery',
 };
 
-const ROLE_HOME_ROUTE: Record<UserRole, AppRoute> = {
+export const ROLE_HOME_ROUTE: Record<UserRole, AppRoute> = {
   customer: 'customer-home',
   restaurant: 'restaurant',
   delivery: 'delivery',
   admin: 'admin',
 };
 
-const ROUTE_ALLOWED_ROLES: Partial<Record<AppRoute, UserRole[]>> = {
+export const ROUTE_ALLOWED_ROLES: Partial<Record<AppRoute, UserRole[]>> = {
   'customer-home': ['customer'],
   'group-detail': ['customer'],
   'group-create': ['customer'],

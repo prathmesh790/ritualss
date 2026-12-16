@@ -9,7 +9,7 @@ import { OrderHistoryPage } from './pages/OrderHistoryPage';
 import { ProfileFollowingPage } from './pages/ProfileFollowingPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { RestaurantManagerPage } from './pages/RestaurantManagerPage';
-import { RitualsProvider, useRituals } from './store/RitualsContext';
+import { ROLE_HOME_ROUTE, ROUTE_ALLOWED_ROLES, RitualsProvider, useRituals } from './store/RitualsContext';
 import { AppRoute, UserRole } from './types';
 
 const ROUTE_TITLES: Record<AppRoute, string> = {
@@ -25,25 +25,7 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   admin: 'Rituals — Admin Dashboard',
 };
 
-const ROUTE_ALLOWED_ROLES: Partial<Record<AppRoute, UserRole[]>> = {
-  'customer-home': ['customer'],
-  'group-detail': ['customer'],
-  'group-create': ['customer'],
-  'order-history': ['customer'],
-  following: ['customer'],
-  restaurant: ['restaurant'],
-  delivery: ['delivery'],
-  admin: ['admin'],
-};
-
 const PARTNER_ROUTES: AppRoute[] = ['restaurant', 'delivery', 'admin'];
-
-const ROLE_HOME_ROUTE: Record<UserRole, AppRoute> = {
-  customer: 'customer-home',
-  restaurant: 'restaurant',
-  delivery: 'delivery',
-  admin: 'admin',
-};
 
 function UnauthorizedView({ requiredRoles, currentRole }: { requiredRoles: UserRole[]; currentRole: UserRole }) {
   const { navigate } = useRituals();
