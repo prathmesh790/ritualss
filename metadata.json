@@ -1,0 +1,6 @@
+{
+  "name": "Rituals",
+  "description": "Campus food and mart ordering with follower-only group runs, equal delivery fee splitting, and OTP handoff verification.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
