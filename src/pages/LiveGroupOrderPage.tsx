@@ -13,11 +13,13 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
 export function LiveGroupOrderPage() {
   const {
     session,
+    loadingData,
     groupOrders,
     activeGroupId,
     products,
     cart,
     navigate,
+    fetchGroupById,
     joinGroupWithCart,
     updateGroupParticipantItems,
     leaveGroup,
@@ -26,13 +28,38 @@ export function LiveGroupOrderPage() {
     now,
   } = useRituals();
 
-  const group = groupOrders.find((g) => g.id === activeGroupId) ?? groupOrders[0];
+  const group = activeGroupId ? groupOrders.find((g) => g.id === activeGroupId) : groupOrders[0];
   const isHost = group ? group.hostHandle === session.handle : false;
 
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [editItemsOpen, setEditItemsOpen] = useState(false);
   const [draftQtyById, setDraftQtyById] = useState<Record<string, number>>({});
   const [hostOtp, setHostOtp] = useState<string>('');
+  const [fetchingGroupId, setFetchingGroupId] = useState<string | null>(null);
+  const [attemptedFetchIds, setAttemptedFetchIds] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (
+      loadingData ||
+      !activeGroupId ||
+      group ||
+      attemptedFetchIds[activeGroupId] ||
+      !session.authenticated ||
+      session.role !== 'customer'
+    ) {
+      return;
+    }
+    let cancelled = false;
+    setFetchingGroupId(activeGroupId);
+    fetchGroupById(activeGroupId).finally(() => {
+      if (cancelled) return;
+      setAttemptedFetchIds((prev) => ({ ...prev, [activeGroupId]: true }));
+      setFetchingGroupId((current) => (current === activeGroupId ? null : current));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadingData, activeGroupId, group, attemptedFetchIds, session.authenticated, session.role, fetchGroupById]);
 
   useEffect(() => {
     setFeedback(null);
@@ -50,34 +77,62 @@ export function LiveGroupOrderPage() {
     [products, group]
   );
 
+  if (!group && session.authenticated && (loadingData || (activeGroupId && fetchingGroupId === activeGroupId))) {
+    return (
+      <CustomerShell activeNav="groups">
+        <main className="flex-1 max-w-[1280px] w-full mx-auto px-gutter-md md:px-page-margin py-gutter-lg">
+          <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl text-center font-body text-body-md text-light-on-surface-variant">
+            Loading group order...
+          </div>
+        </main>
+      </CustomerShell>
+    );
+  }
+
   if (!group) {
+    const missingSpecificGroup = Boolean(activeGroupId) && session.authenticated;
     return (
       <CustomerShell activeNav="groups">
         <main className="flex-1 max-w-[1280px] w-full mx-auto px-gutter-md md:px-page-margin py-gutter-lg">
           <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl text-center">
             <h1 className="font-headline text-headline-md text-light-on-surface">
-              {session.authenticated ? 'No active group orders' : 'Group orders from people you follow'}
+              {!session.authenticated
+                ? 'Group orders from people you follow'
+                : missingSpecificGroup
+                ? 'Group order not found'
+                : 'No active group orders'}
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant mt-gutter-xs">
-              {session.authenticated
-                ? 'Start a new group run from any Campus Store or wait for someone you follow to open one.'
-                : 'Sign in as a customer to see live group runs from classmates you follow, or browse stores first.'}
+              {!session.authenticated
+                ? 'Sign in as a customer to see live group runs from classmates you follow, or browse stores first.'
+                : missingSpecificGroup
+                ? 'This group order does not exist or is only visible to followers of its host.'
+                : 'Start a new group run from any Campus Store or wait for someone you follow to open one.'}
             </p>
             <div className="mt-gutter-md flex flex-wrap items-center justify-center gap-gutter-sm">
               {!session.authenticated && (
                 <button
                   type="button"
-                  onClick={() => navigate('login', { returnTo: 'group-detail' })}
+                  onClick={() => navigate('login', { returnTo: 'group-detail', groupId: activeGroupId || undefined })}
                   className="px-5 py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
                 >
                   Sign in
+                </button>
+              )}
+              {missingSpecificGroup && groupOrders[0] && (
+                <button
+                  type="button"
+                  onClick={() => navigate('group-detail', { groupId: groupOrders[0].id })}
+                  className="px-5 py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
+                >
+                  View active group ({groupOrders[0].code})
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => navigate('customer-home')}
                 className={`px-5 py-2.5 rounded-full font-label text-label-md cursor-pointer ${
-                  session.authenticated
+                  session.authenticated && !(missingSpecificGroup && groupOrders[0])
                     ? 'bg-light-primary text-light-on-primary'
                     : 'border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low'
                 }`}

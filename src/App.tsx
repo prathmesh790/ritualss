@@ -23,9 +23,49 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   restaurant: 'Rituals — Restaurant Manager Panel',
   delivery: 'Rituals — Delivery Boy Panel',
   admin: 'Rituals — Admin Dashboard',
+  'not-found': 'Rituals — Page Not Found',
 };
 
 const PARTNER_ROUTES: AppRoute[] = ['restaurant', 'delivery', 'admin'];
+
+function NotFoundView() {
+  const { session, navigate } = useRituals();
+  const homeRoute = session.authenticated ? ROLE_HOME_ROUTE[session.role] : 'customer-home';
+
+  return (
+    <div className="min-h-screen flex items-center justify-center p-gutter-md bg-light-surface text-light-on-surface">
+      <div className="max-w-md w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl flex flex-col gap-gutter-md text-center">
+        <div className="w-12 h-12 rounded-full bg-light-surface-container text-light-primary flex items-center justify-center mx-auto">
+          <span className="material-symbols-outlined text-headline-md" aria-hidden="true">
+            explore_off
+          </span>
+        </div>
+        <h1 className="font-headline text-headline-md text-light-on-surface">Page Not Found</h1>
+        <p className="font-body text-body-md text-light-on-surface-variant text-pretty">
+          The route you requested does not exist. Return to your home view to continue.
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-gutter-sm pt-gutter-xs">
+          <button
+            type="button"
+            onClick={() => navigate(homeRoute)}
+            className="px-5 py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container cursor-pointer"
+          >
+            {session.authenticated ? 'Go to my panel' : 'Browse Campus Stores'}
+          </button>
+          {!session.authenticated && (
+            <button
+              type="button"
+              onClick={() => navigate('login')}
+              className="px-5 py-2.5 rounded-full border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low cursor-pointer"
+            >
+              Sign in
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function UnauthorizedView({ requiredRoles, currentRole }: { requiredRoles: UserRole[]; currentRole: UserRole }) {
   const { navigate } = useRituals();
@@ -66,11 +106,27 @@ function UnauthorizedView({ requiredRoles, currentRole }: { requiredRoles: UserR
 }
 
 function AppRouter() {
-  const { route, session, authReady } = useRituals();
+  const { route, session, authReady, redirectToLogin } = useRituals();
+
+  const protectedUnauthenticated = authReady && PARTNER_ROUTES.includes(route) && !session.authenticated;
+  const allowedRoles = ROUTE_ALLOWED_ROLES[route];
+  const unauthorized = Boolean(allowedRoles && session.authenticated && !allowedRoles.includes(session.role));
 
   useEffect(() => {
-    document.title = ROUTE_TITLES[route] ?? 'Rituals';
-  }, [route]);
+    if (protectedUnauthenticated) {
+      redirectToLogin(route);
+    }
+  }, [protectedUnauthenticated, route, redirectToLogin]);
+
+  useEffect(() => {
+    if (protectedUnauthenticated) {
+      document.title = ROUTE_TITLES.login;
+    } else if (unauthorized) {
+      document.title = 'Rituals — Unauthorized Panel Access';
+    } else {
+      document.title = ROUTE_TITLES[route] ?? 'Rituals';
+    }
+  }, [route, protectedUnauthenticated, unauthorized]);
 
   if (!authReady) {
     return (
@@ -80,13 +136,15 @@ function AppRouter() {
     );
   }
 
-  const protectedUnauthenticated = PARTNER_ROUTES.includes(route) && !session.authenticated;
+  if (route === 'not-found') {
+    return <NotFoundView />;
+  }
+
   if (protectedUnauthenticated) {
     return <LoginPage />;
   }
 
-  const allowedRoles = ROUTE_ALLOWED_ROLES[route];
-  if (allowedRoles && session.authenticated && !allowedRoles.includes(session.role)) {
+  if (unauthorized && allowedRoles) {
     return <UnauthorizedView requiredRoles={allowedRoles} currentRole={session.role} />;
   }
 
@@ -112,7 +170,7 @@ function AppRouter() {
     case 'admin':
       return <AdminDashboardPage />;
     default:
-      return <CustomerHomePage />;
+      return <NotFoundView />;
   }
 }
 

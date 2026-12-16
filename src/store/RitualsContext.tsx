@@ -72,7 +72,7 @@ interface BackendState {
   auditLogs: AuditLogEntry[];
 }
 
-export const ROUTE_TO_PATH: Record<AppRoute, string> = {
+export const ROUTE_TO_PATH: Record<Exclude<AppRoute, 'not-found'>, string> = {
   'customer-home': '/',
   register: '/register',
   login: '/login',
@@ -128,13 +128,42 @@ function saveGuestCart(items: CartItem[]) {
   }
 }
 
-export function pathToRoute(pathname: string): AppRoute {
+export function parseRouteLocation(pathname: string): { route: AppRoute; groupId?: string } {
   const clean = pathname.replace(/\/+$/, '') || '/';
-  if (clean.startsWith('/groups/') && clean !== '/groups/create') {
-    return 'group-detail';
+  if (clean === '/following') {
+    return { route: 'following' };
   }
-  const match = (Object.entries(ROUTE_TO_PATH) as [AppRoute, string][]).find(([, p]) => p === clean);
-  return match ? match[0] : 'customer-home';
+  const exactMatch = (Object.entries(ROUTE_TO_PATH) as [Exclude<AppRoute, 'not-found'>, string][]).find(
+    ([, p]) => p === clean
+  );
+  if (exactMatch) {
+    return { route: exactMatch[0] };
+  }
+  const groupMatch = /^\/groups\/([^/]+)$/.exec(clean);
+  if (groupMatch) {
+    let groupId = groupMatch[1];
+    try {
+      groupId = decodeURIComponent(groupId);
+    } catch {
+      // Keep raw segment if malformed percent-encoding
+    }
+    return { route: 'group-detail', groupId };
+  }
+  return { route: 'not-found' };
+}
+
+export function routeToPath(route: AppRoute, options?: { groupId?: string }): string {
+  if (route === 'group-detail' && options?.groupId) {
+    return `/groups/${encodeURIComponent(options.groupId)}`;
+  }
+  if (route === 'not-found') {
+    return typeof window !== 'undefined' ? window.location.pathname : '/';
+  }
+  return ROUTE_TO_PATH[route] ?? '/';
+}
+
+export function pathToRoute(pathname: string): AppRoute {
+  return parseRouteLocation(pathname).route;
 }
 
 const GUEST_SESSION: CurrentSession = {
@@ -252,7 +281,9 @@ export function formatTimeRemaining(
 
 interface RitualsContextValue extends BackendState {
   now: number;
-  navigate: (route: AppRoute, options?: { groupId?: string; store?: StoreName; returnTo?: AppRoute }) => void;
+  navigate: (route: AppRoute, options?: { groupId?: string; store?: StoreName; returnTo?: AppRoute; replace?: boolean }) => void;
+  redirectToLogin: (fromRoute: AppRoute, groupId?: string) => void;
+  fetchGroupById: (groupId: string) => Promise<GroupOrder | null>;
   setActiveStore: (store: StoreName) => void;
   getStoreDeliveryFee: (store: StoreName) => number;
   refreshAllData: () => Promise<void>;
@@ -345,41 +376,60 @@ interface RitualsContextValue extends BackendState {
 const RitualsContext = createContext<RitualsContextValue | null>(null);
 
 export function RitualsProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<BackendState>(() => ({
-    session: GUEST_SESSION,
-    authReady: false,
-    loadingData: true,
-    apiError: null,
-    route: pathToRoute(typeof window !== 'undefined' ? window.location.pathname : '/'),
-    activeStore: '',
-    activeGroupId: '',
-    restaurants: [],
-    deliveryStaff: [],
-    products: [],
-    cart: getAuthToken() ? [] : loadGuestCart(),
-    campusUsers: [],
-    followersCount: 0,
-    followingCount: 0,
-    groupOrders: [],
-    historicalGroupRuns: [],
-    individualOrders: [],
-    notifications: [],
-    restaurantOrders: [],
-    assignedRestaurant: null,
-    deliveryAssignments: [],
-    platformFee: 5,
-    ads: [],
-    accounts: [],
-    auditLogs: [],
-  }));
+  const [state, setState] = useState<BackendState>(() => {
+    const initialLocation = parseRouteLocation(typeof window !== 'undefined' ? window.location.pathname : '/');
+    return {
+      session: GUEST_SESSION,
+      authReady: false,
+      loadingData: true,
+      apiError: null,
+      route: initialLocation.route,
+      activeStore: '',
+      activeGroupId: initialLocation.groupId ?? '',
+      restaurants: [],
+      deliveryStaff: [],
+      products: [],
+      cart: getAuthToken() ? [] : loadGuestCart(),
+      campusUsers: [],
+      followersCount: 0,
+      followingCount: 0,
+      groupOrders: [],
+      historicalGroupRuns: [],
+      individualOrders: [],
+      notifications: [],
+      restaurantOrders: [],
+      assignedRestaurant: null,
+      deliveryAssignments: [],
+      platformFee: 5,
+      ads: [],
+      accounts: [],
+      auditLogs: [],
+    };
+  });
 
   const [now, setNow] = useState<number>(() => Date.now());
   const socketRef = useRef<Socket | null>(null);
   const returnRouteRef = useRef<AppRoute | null>(null);
+  const returnGroupIdRef = useRef<string | undefined>(undefined);
+  const routeRef = useRef<AppRoute>(state.route);
+  const activeGroupIdRef = useRef<string>(state.activeGroupId);
+  const groupOrdersRef = useRef<GroupOrder[]>(state.groupOrders);
+
+  routeRef.current = state.route;
+  activeGroupIdRef.current = state.activeGroupId;
+  groupOrdersRef.current = state.groupOrders;
 
   useEffect(() => {
     const onPopState = () => {
-      setState((prev) => ({ ...prev, route: pathToRoute(window.location.pathname) }));
+      const parsed = parseRouteLocation(window.location.pathname);
+      setState((prev) => ({
+        ...prev,
+        route: parsed.route,
+        activeGroupId:
+          parsed.route === 'group-detail'
+            ? parsed.groupId ?? (prev.groupOrders[0]?.id ?? '')
+            : prev.activeGroupId,
+      }));
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -507,7 +557,9 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
       campusUsers: mappedFollowing,
       groupOrders: mappedGroups,
       activeGroupId:
-        prev.activeGroupId && mappedGroups.some((g) => g.id === prev.activeGroupId)
+        prev.route === 'group-detail' && prev.activeGroupId
+          ? prev.activeGroupId
+          : prev.activeGroupId && mappedGroups.some((g) => g.id === prev.activeGroupId)
           ? prev.activeGroupId
           : mappedGroups[0]?.id ?? '',
       individualOrders: mappedIndividual,
@@ -761,29 +813,84 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshAllData]);
 
-  const navigate = (route: AppRoute, options?: { groupId?: string; store?: StoreName; returnTo?: AppRoute }) => {
-    if (route === 'login') {
-      if (options?.returnTo) {
-        returnRouteRef.current = options.returnTo;
-      } else if (state.route !== 'login' && state.route !== 'register') {
-        returnRouteRef.current = state.route;
-      }
-    } else if (route !== 'register') {
-      returnRouteRef.current = null;
-    }
-
-    const targetPath = ROUTE_TO_PATH[route] ?? '/';
+  const syncBrowserHistory = useCallback((targetPath: string, replace = false) => {
+    if (typeof window === 'undefined') return;
     if (window.location.pathname !== targetPath) {
-      window.history.pushState({}, '', targetPath);
+      if (replace) {
+        window.history.replaceState({}, '', targetPath);
+      } else {
+        window.history.pushState({}, '', targetPath);
+      }
     }
-    setState((prev) => ({
-      ...prev,
-      route,
-      activeGroupId: options?.groupId ?? prev.activeGroupId,
-      activeStore: options?.store ?? prev.activeStore,
-    }));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, []);
+
+  const navigate = useCallback(
+    (route: AppRoute, options?: { groupId?: string; store?: StoreName; returnTo?: AppRoute; replace?: boolean }) => {
+      if (route === 'login') {
+        if (options?.returnTo) {
+          returnRouteRef.current = options.returnTo;
+          returnGroupIdRef.current =
+            options.returnTo === 'group-detail'
+              ? options.groupId ?? (activeGroupIdRef.current || undefined)
+              : undefined;
+        } else if (routeRef.current !== 'login' && routeRef.current !== 'register') {
+          returnRouteRef.current = routeRef.current;
+          returnGroupIdRef.current =
+            routeRef.current === 'group-detail' ? activeGroupIdRef.current || undefined : undefined;
+        }
+      } else if (route !== 'register') {
+        returnRouteRef.current = null;
+        returnGroupIdRef.current = undefined;
+      }
+
+      const nextGroupId =
+        route === 'group-detail'
+          ? options?.groupId ?? (activeGroupIdRef.current || groupOrdersRef.current[0]?.id || undefined)
+          : undefined;
+      const targetPath = routeToPath(route, { groupId: nextGroupId });
+      syncBrowserHistory(targetPath, options?.replace);
+      setState((prev) => ({
+        ...prev,
+        route,
+        activeGroupId: nextGroupId ?? prev.activeGroupId,
+        activeStore: options?.store ?? prev.activeStore,
+      }));
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [syncBrowserHistory]
+  );
+
+  const redirectToLogin = useCallback(
+    (fromRoute: AppRoute, groupId?: string) => {
+      returnRouteRef.current = fromRoute;
+      returnGroupIdRef.current = fromRoute === 'group-detail' ? groupId || undefined : undefined;
+      syncBrowserHistory(routeToPath('login'), true);
+      setState((prev) => ({
+        ...prev,
+        route: 'login',
+      }));
+    },
+    [syncBrowserHistory]
+  );
+
+  const fetchGroupById = useCallback(async (groupId: string): Promise<GroupOrder | null> => {
+    if (!groupId) return null;
+    try {
+      const g = await apiRequest<any>(`/groups/${encodeURIComponent(groupId)}`);
+      const mapped = mapGroupDto(g);
+      setState((prev) => ({
+        ...prev,
+        groupOrders: prev.groupOrders.some((existing) => existing.id === mapped.id)
+          ? prev.groupOrders.map((existing) => (existing.id === mapped.id ? mapped : existing))
+          : [mapped, ...prev.groupOrders],
+      }));
+      return mapped;
+    } catch {
+      return null;
+    }
+  }, []);
 
   const setActiveStore = (store: StoreName) => {
     setState((prev) => ({ ...prev, activeStore: store }));
@@ -807,22 +914,25 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
       authenticated: true,
     };
 
-    const candidate = returnRouteRef.current ?? state.route;
+    const candidate = returnRouteRef.current ?? routeRef.current;
+    const candidateGroupId = returnGroupIdRef.current;
     returnRouteRef.current = null;
+    returnGroupIdRef.current = undefined;
     const allowedForCandidate = candidate ? ROUTE_ALLOWED_ROLES[candidate] : undefined;
     const destination: AppRoute =
       candidate && allowedForCandidate && allowedForCandidate.includes(nextSession.role)
         ? candidate
         : ROLE_HOME_ROUTE[nextSession.role] ?? 'customer-home';
+    const targetGroupId =
+      destination === 'group-detail' ? candidateGroupId ?? (activeGroupIdRef.current || undefined) : undefined;
 
-    const targetPath = ROUTE_TO_PATH[destination];
-    if (window.location.pathname !== targetPath) {
-      window.history.pushState({}, '', targetPath);
-    }
+    const targetPath = routeToPath(destination, { groupId: targetGroupId });
+    syncBrowserHistory(targetPath);
     setState((prev) => ({
       ...prev,
       session: nextSession,
       route: destination,
+      activeGroupId: destination === 'group-detail' ? (targetGroupId ?? prev.activeGroupId) : '',
       loadingData: true,
     }));
 
@@ -851,6 +961,9 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
       }));
     }
     setState((prev) => ({ ...prev, loadingData: false }));
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const loginWithCredentials = async ({
@@ -877,14 +990,16 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
 
   const logout = () => {
     setAuthToken(null);
+    returnRouteRef.current = null;
+    returnGroupIdRef.current = undefined;
     socketRef.current?.disconnect();
     socketRef.current = null;
-    const targetPath = ROUTE_TO_PATH.login;
-    window.history.pushState({}, '', targetPath);
+    syncBrowserHistory(routeToPath('login'));
     setState((prev) => ({
       ...prev,
       session: GUEST_SESSION,
       route: 'login',
+      activeGroupId: '',
       cart: [],
       groupOrders: [],
       individualOrders: [],
@@ -896,6 +1011,9 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
       accounts: [],
       auditLogs: [],
     }));
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const requestRegistrationOtp = async (params: {
@@ -1045,13 +1163,16 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
   const replaceCartWithItems = async (items: CartItem[], store?: StoreName) => {
     if (!state.session.authenticated) {
       saveGuestCart(items);
-      window.history.pushState({}, '', ROUTE_TO_PATH['customer-home']);
+      syncBrowserHistory(routeToPath('customer-home'));
       setState((prev) => ({
         ...prev,
         cart: items,
         activeStore: store ?? prev.activeStore,
         route: 'customer-home',
       }));
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
       return;
     }
     try {
@@ -1059,7 +1180,7 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
         method: 'PUT',
         body: { items: items.map((i) => ({ productId: i.productId, qty: i.qty })) },
       });
-      window.history.pushState({}, '', ROUTE_TO_PATH['customer-home']);
+      syncBrowserHistory(routeToPath('customer-home'));
       setState((prev) => ({
         ...prev,
         cart: (cartData.items || []).map((i) => ({
@@ -1072,6 +1193,9 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
         activeStore: store ?? prev.activeStore,
         route: 'customer-home',
       }));
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     } catch {
       navigate('customer-home');
     }
@@ -1135,13 +1259,16 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
       });
 
       const mapped = mapGroupDto(created);
-      window.history.pushState({}, '', ROUTE_TO_PATH['group-detail']);
+      syncBrowserHistory(routeToPath('group-detail', { groupId: mapped.id }));
       setState((prev) => ({
         ...prev,
         groupOrders: [mapped, ...prev.groupOrders.filter((g) => g.id !== mapped.id)],
         activeGroupId: mapped.id,
         route: 'group-detail',
       }));
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
       return { ok: true, group: mapped };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : 'Could not create group order.' };
@@ -1503,6 +1630,8 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
         ...state,
         now,
         navigate,
+        redirectToLogin,
+        fetchGroupById,
         setActiveStore,
         getStoreDeliveryFee,
         refreshAllData,

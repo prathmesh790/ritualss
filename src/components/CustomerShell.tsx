@@ -147,7 +147,11 @@ export function CustomerShell({ activeNav, showCartBadge = true, onCartClick, ch
                           onClick={() => {
                             markNotificationRead(notif.id);
                             setNotifOpen(false);
-                            navigate('group-detail', { groupId: notif.groupId });
+                            if (notif.groupId) {
+                              navigate('group-detail', { groupId: notif.groupId });
+                            } else {
+                              navigate('order-history');
+                            }
                           }}
                           className={`w-full text-left px-gutter-md py-gutter-sm flex items-start justify-between gap-gutter-sm hover:bg-light-surface-container-low transition-colors duration-state-change cursor-pointer ${
                             notif.unread ? 'bg-light-surface-container-low' : 'bg-light-surface-container-lowest'

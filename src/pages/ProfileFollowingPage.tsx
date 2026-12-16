@@ -373,7 +373,11 @@ export function ProfileFollowingPage() {
                     type="button"
                     onClick={() => {
                       markNotificationRead(notif.id);
-                      navigate('group-detail', { groupId: notif.groupId });
+                      if (notif.groupId) {
+                        navigate('group-detail', { groupId: notif.groupId });
+                      } else {
+                        navigate('order-history');
+                      }
                     }}
                     className={`w-full text-left rounded-DEFAULT p-gutter-md flex items-start justify-between gap-gutter-sm transition-colors duration-state-change cursor-pointer ${
                       notif.unread

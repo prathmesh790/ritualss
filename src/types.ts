@@ -12,7 +12,8 @@ export type AppRoute =
   | 'register'
   | 'restaurant'
   | 'delivery'
-  | 'admin';
+  | 'admin'
+  | 'not-found';
 
 export type OfflinePaymentMode = 'Cash at meeting point' | 'UPI on handoff (Offline)';
 
