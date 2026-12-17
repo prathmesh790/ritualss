@@ -55,19 +55,24 @@ export function CustomerShell({ activeNav, showCartBadge = true, onCartClick, ch
   return (
     <div className="min-h-screen flex flex-col bg-light-surface text-light-on-surface">
       {/* Shared Customer Shell Header */}
-      <header className="sticky top-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant">
+      <header className="sticky top-0 z-30 bg-light-surface-container-lowest/90 backdrop-blur-md border-b border-light-outline-variant/80 shadow-[0_1px_12px_rgba(6,59,46,0.05)]">
         <div className="max-w-[1280px] mx-auto px-gutter-md md:px-page-margin h-16 flex items-center justify-between gap-gutter-md">
           <div className="flex items-center gap-gutter-xl">
             <button
               type="button"
               onClick={() => navigate('customer-home')}
-              className="flex items-center gap-gutter-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary rounded-DEFAULT cursor-pointer shrink-0"
+              className="flex items-center gap-gutter-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary rounded-DEFAULT cursor-pointer shrink-0 group"
             >
-              <BrandMark />
-              <span className="font-headline text-title-lg text-light-on-surface whitespace-nowrap">Rituals</span>
+              <BrandMark className="w-10 h-10 transition-transform duration-200 group-hover:scale-105" />
+              <div className="flex items-center gap-2">
+                <span className="font-headline text-title-lg text-light-on-surface whitespace-nowrap">Rituals</span>
+                <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-light-secondary-container/25 text-light-secondary font-label text-[10px] uppercase tracking-wider">
+                  Campus
+                </span>
+              </div>
             </button>
 
-            <nav aria-label="Primary" className="hidden md:flex items-center gap-gutter-xs">
+            <nav aria-label="Primary" className="hidden md:flex items-center gap-1 bg-light-surface-container-low p-1 rounded-full border border-light-outline-variant/70">
               {navItems.map((item) => {
                 const isActive = item.key === activeNav;
                 return (
@@ -76,10 +81,10 @@ export function CustomerShell({ activeNav, showCartBadge = true, onCartClick, ch
                     type="button"
                     onClick={() => navigate(item.route)}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`px-4 py-2 rounded-full font-label text-label-lg transition-colors duration-state-change whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`px-4 py-1.5 rounded-full font-label text-label-md transition-all duration-state-change whitespace-nowrap shrink-0 cursor-pointer ${
                       isActive
-                        ? 'bg-light-surface-container text-light-primary'
-                        : 'text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface'
+                        ? 'bg-light-primary text-light-on-primary shadow-xs'
+                        : 'text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface'
                     }`}
                   >
                     {item.label}
@@ -258,7 +263,7 @@ export function CustomerShell({ activeNav, showCartBadge = true, onCartClick, ch
                 type="button"
                 onClick={() => navigate(item.route)}
                 className={`px-3 py-1 rounded-full font-label text-label-sm whitespace-nowrap shrink-0 cursor-pointer ${
-                  isActive ? 'bg-light-surface-container text-light-primary' : 'text-light-on-surface-variant'
+                  isActive ? 'bg-light-primary text-light-on-primary' : 'text-light-on-surface-variant'
                 }`}
               >
                 {item.label}
@@ -279,16 +284,19 @@ export function CustomerShell({ activeNav, showCartBadge = true, onCartClick, ch
 
       {/* Shared Customer Footer */}
       <footer className="border-t border-light-outline-variant bg-light-surface-container-lowest mt-section">
-        <div className="max-w-[1280px] mx-auto px-gutter-md md:px-page-margin py-gutter-md flex flex-col sm:flex-row items-center justify-between gap-gutter-sm text-body-sm text-light-on-surface-variant">
-          <span>Rituals Campus Pilot · Offline payment at common meeting point</span>
+        <div className="max-w-[1280px] mx-auto px-gutter-md md:px-page-margin py-gutter-lg flex flex-col sm:flex-row items-center justify-between gap-gutter-sm text-body-sm text-light-on-surface-variant">
+          <div className="flex items-center gap-gutter-sm">
+            <BrandMark className="w-7 h-7" />
+            <span>Rituals Campus Pilot · Offline payment at common meeting point</span>
+          </div>
           <div className="flex items-center gap-gutter-md">
             <span className="font-mono text-mono-sm">INR (₹) · Followers-only group alerts</span>
             <button
               type="button"
               onClick={() => navigate('login')}
-              className="font-label text-label-sm text-light-primary hover:underline cursor-pointer"
+              className="px-3 py-1 rounded-full border border-light-outline-variant font-label text-label-sm text-light-primary hover:border-light-primary cursor-pointer"
             >
-              Switch role
+              {session.authenticated ? 'Switch role' : 'Sign in'}
             </button>
           </div>
         </div>

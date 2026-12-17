@@ -142,6 +142,19 @@
   --duration-surface-exit: 150ms;
 }
 
+.rituals-hero-gradient {
+  background: radial-gradient(circle at 88% 18%, rgba(247, 168, 27, 0.22) 0%, transparent 45%),
+    radial-gradient(circle at 12% 85%, rgba(143, 217, 191, 0.14) 0%, transparent 40%),
+    linear-gradient(135deg, #04291F 0%, #063B2E 52%, #0E5443 100%);
+}
+
+.rituals-card {
+  background-color: var(--color-light-surface-container-lowest);
+  border: 1px solid var(--color-light-outline-variant);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 1px 2px rgba(6, 59, 46, 0.05), 0 4px 14px rgba(6, 59, 46, 0.04);
+}
+
 .material-symbols-outlined {
   display: inline-block;
   width: 1em;

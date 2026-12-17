@@ -199,9 +199,9 @@ export function AdminDashboardPage() {
               key={key}
               type="button"
               onClick={() => setActiveTab(key)}
-              className={`px-4 py-1.5 rounded-full font-label text-label-sm whitespace-nowrap cursor-pointer ${
+              className={`px-4 py-1.5 rounded-full font-label text-label-sm whitespace-nowrap cursor-pointer transition-colors ${
                 activeTab === key
-                  ? 'bg-light-surface-container-lowest text-light-on-surface'
+                  ? 'bg-light-primary text-light-on-primary shadow-xs'
                   : 'text-light-on-surface-variant hover:text-light-on-surface'
               }`}
             >
@@ -214,25 +214,25 @@ export function AdminDashboardPage() {
         {activeTab === 'overview' && (
           <section className="flex flex-col gap-gutter-lg">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-md">
-              <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md">
+              <div className="rituals-card p-gutter-md border-l-4 border-l-light-primary">
                 <span className="font-label text-label-sm text-light-on-surface-variant block">Active restaurants</span>
                 <span className="font-mono text-mono-lg text-light-primary tabular-nums">
                   {restaurants.filter((r) => r.active).length} / {restaurants.length}
                 </span>
               </div>
-              <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md">
+              <div className="rituals-card p-gutter-md border-l-4 border-l-light-secondary-container">
                 <span className="font-label text-label-sm text-light-on-surface-variant block">Open group orders</span>
                 <span className="font-mono text-mono-lg text-light-on-surface tabular-nums">
                   {groupOrders.filter((g) => g.status === 'open').length}
                 </span>
               </div>
-              <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md">
+              <div className="rituals-card p-gutter-md border-l-4 border-l-success">
                 <span className="font-label text-label-sm text-light-on-surface-variant block">Active delivery staff</span>
                 <span className="font-mono text-mono-lg text-light-on-surface tabular-nums">
                   {deliveryStaff.filter((d) => d.active).length}
                 </span>
               </div>
-              <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md">
+              <div className="rituals-card p-gutter-md border-l-4 border-l-light-primary">
                 <span className="font-label text-label-sm text-light-on-surface-variant block">Platform fee</span>
                 <span className="font-mono text-mono-lg text-light-primary tabular-nums">₹{platformFee}</span>
               </div>

@@ -93,37 +93,51 @@ export function LiveGroupOrderPage() {
     const missingSpecificGroup = Boolean(activeGroupId) && session.authenticated;
     return (
       <CustomerShell activeNav="groups">
-        <main className="flex-1 max-w-[1280px] w-full mx-auto px-gutter-md md:px-page-margin py-gutter-lg">
-          <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl text-center">
-            <h1 className="font-headline text-headline-md text-light-on-surface">
-              {!session.authenticated
-                ? 'Group orders from people you follow'
-                : missingSpecificGroup
-                ? 'Group order not found'
-                : 'No active group orders'}
-            </h1>
-            <p className="font-body text-body-md text-light-on-surface-variant mt-gutter-xs">
-              {!session.authenticated
-                ? 'Sign in as a customer to see live group runs from classmates you follow, or browse stores first.'
-                : missingSpecificGroup
-                ? 'This group order does not exist or is only visible to followers of its host.'
-                : 'Start a new group run from any Campus Store or wait for someone you follow to open one.'}
-            </p>
-            <div className="mt-gutter-md flex flex-wrap items-center justify-center gap-gutter-sm">
+        <main className="flex-1 max-w-[1280px] w-full mx-auto px-gutter-md md:px-page-margin py-gutter-lg flex flex-col gap-gutter-lg">
+          <div className="rituals-hero-gradient text-white rounded-xl p-gutter-xl shadow-md flex flex-col md:flex-row md:items-center justify-between gap-gutter-lg">
+            <div className="flex flex-col gap-gutter-sm max-w-xl">
+              <span className="w-fit px-3 py-1 rounded-full bg-white/12 text-[#F7A81B] font-label text-label-sm">
+                Live Group Orders
+              </span>
+              <h1 className="font-headline text-headline-lg text-white">
+                {!session.authenticated
+                  ? 'Group orders from people you follow'
+                  : missingSpecificGroup
+                  ? 'Group order not found'
+                  : 'No active group orders'}
+              </h1>
+              <p className="font-body text-body-md text-white/80 text-pretty">
+                {!session.authenticated
+                  ? 'Sign in or create an account to see live group runs from classmates you follow, or browse Campus Stores first.'
+                  : missingSpecificGroup
+                  ? 'This group order does not exist or is only visible to followers of its host.'
+                  : 'Start a new group run from any Campus Store or wait for someone you follow to open one.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-gutter-sm shrink-0">
               {!session.authenticated && (
-                <button
-                  type="button"
-                  onClick={() => navigate('login', { returnTo: 'group-detail', groupId: activeGroupId || undefined })}
-                  className="px-5 py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
-                >
-                  Sign in
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => navigate('login', { returnTo: 'group-detail', groupId: activeGroupId || undefined })}
+                    className="px-5 py-2.5 rounded-full bg-[#F7A81B] text-[#2A1700] font-label text-label-md hover:brightness-105 cursor-pointer"
+                  >
+                    Sign in
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('register')}
+                    className="px-5 py-2.5 rounded-full bg-white/12 text-white border border-white/25 font-label text-label-md hover:bg-white/20 cursor-pointer"
+                  >
+                    Create account
+                  </button>
+                </>
               )}
               {missingSpecificGroup && groupOrders[0] && (
                 <button
                   type="button"
                   onClick={() => navigate('group-detail', { groupId: groupOrders[0].id })}
-                  className="px-5 py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
+                  className="px-5 py-2.5 rounded-full bg-[#F7A81B] text-[#2A1700] font-label text-label-md cursor-pointer"
                 >
                   View active group ({groupOrders[0].code})
                 </button>
@@ -131,16 +145,28 @@ export function LiveGroupOrderPage() {
               <button
                 type="button"
                 onClick={() => navigate('customer-home')}
-                className={`px-5 py-2.5 rounded-full font-label text-label-md cursor-pointer ${
-                  session.authenticated && !(missingSpecificGroup && groupOrders[0])
-                    ? 'bg-light-primary text-light-on-primary'
-                    : 'border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low'
-                }`}
+                className="px-5 py-2.5 rounded-full bg-white text-[#063B2E] font-label text-label-md hover:bg-white/90 cursor-pointer"
               >
                 Browse Campus Stores
               </button>
             </div>
           </div>
+
+          <section className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
+            {[
+              { icon: 'notifications_active', title: '1. Host opens a run', desc: 'Pick a campus store, set a join timer, and choose a common meeting spot.' },
+              { icon: 'group_add', title: '2. Followers join in', desc: 'Only followers get alerted and can add items before the server deadline locks.' },
+              { icon: 'splitscreen', title: '3. Delivery fee splits', desc: 'Delivery charges divide equally down to the paise across every participant.' },
+            ].map((step) => (
+              <div key={step.title} className="rituals-card p-gutter-lg flex flex-col gap-gutter-xs">
+                <span className="material-symbols-outlined text-light-primary text-headline-md" aria-hidden="true">
+                  {step.icon}
+                </span>
+                <h2 className="font-title text-title-md text-light-on-surface">{step.title}</h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant">{step.desc}</p>
+              </div>
+            ))}
+          </section>
         </main>
       </CustomerShell>
     );

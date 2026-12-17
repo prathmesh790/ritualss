@@ -193,32 +193,43 @@ export function OrderHistoryPage() {
 
         <section className="flex flex-col gap-gutter-md" aria-label="Orders">
           {filteredCards.length === 0 ? (
-            <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-sm">
-              <span className="material-symbols-outlined text-headline-lg text-light-outline" aria-hidden="true">
-                receipt_long
-              </span>
-              <h2 className="font-title text-title-md text-light-on-surface">
+            <div className="rituals-card p-gutter-xl text-center flex flex-col items-center gap-gutter-sm">
+              <div className="w-14 h-14 rounded-full bg-light-surface-container text-light-primary flex items-center justify-center">
+                <span className="material-symbols-outlined text-headline-lg" aria-hidden="true">
+                  receipt_long
+                </span>
+              </div>
+              <h2 className="font-title text-title-lg text-light-on-surface">
                 {session.authenticated ? 'No orders in this category yet' : 'Sign in to view your order history'}
               </h2>
-              <p className="font-body text-body-sm text-light-on-surface-variant">
+              <p className="font-body text-body-md text-light-on-surface-variant max-w-md">
                 {session.authenticated
                   ? 'Browse Campus Stores to place an individual order or join a follower group.'
-                  : 'Your past individual and group orders will appear here once you sign in.'}
+                  : 'Your past individual orders, live fulfilment timelines, and group runs appear here once you sign in.'}
               </p>
               <div className="mt-gutter-xs flex flex-wrap items-center justify-center gap-gutter-sm">
                 {!session.authenticated && (
-                  <button
-                    type="button"
-                    onClick={() => navigate('login', { returnTo: 'order-history' })}
-                    className="px-4 py-2 rounded-full bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
-                  >
-                    Sign in
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => navigate('login', { returnTo: 'order-history' })}
+                      className="px-5 py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container cursor-pointer"
+                    >
+                      Sign in
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('register')}
+                      className="px-5 py-2.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-md cursor-pointer"
+                    >
+                      Create account
+                    </button>
+                  </>
                 )}
                 <button
                   type="button"
                   onClick={() => navigate('customer-home')}
-                  className={`px-4 py-2 rounded-full font-label text-label-md cursor-pointer ${
+                  className={`px-5 py-2.5 rounded-full font-label text-label-md cursor-pointer ${
                     session.authenticated
                       ? 'bg-light-primary text-light-on-primary'
                       : 'border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low'

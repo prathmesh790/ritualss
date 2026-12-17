@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { BrandMark } from '../components/BrandMark';
 import { CustomerShell } from '../components/CustomerShell';
 import { ProductVisual } from '../components/ProductVisual';
 import { resolveMediaUrl } from '../store/apiClient';
@@ -150,14 +151,59 @@ export function CustomerHomePage() {
           </div>
         )}
 
-        {/* Top Store Switcher & Search Bar */}
-        <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-md mb-gutter-lg">
-          <div className="flex flex-col gap-gutter-xs">
-            <h1 className="font-headline text-headline-lg text-light-on-surface text-balance">
-              Campus Stores
+        {/* Campus Hero Showcase */}
+        <section className="mb-gutter-lg rituals-hero-gradient text-white rounded-xl p-gutter-lg md:p-gutter-xl shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-lg">
+          <div className="flex flex-col gap-gutter-sm max-w-2xl">
+            <div className="flex flex-wrap items-center gap-gutter-sm">
+              <BrandMark className="w-9 h-9 ring-2 ring-white/25" />
+              <span className="px-3 py-1 rounded-full bg-white/12 text-[#F7A81B] font-label text-label-sm">
+                {activeRestaurants.length} Campus Stores Live
+              </span>
+              <span className="px-3 py-1 rounded-full bg-white/10 text-white/90 font-mono text-mono-sm">
+                ₹0 online fees · Pay at handoff
+              </span>
+            </div>
+            <h1 className="font-headline text-headline-lg md:text-display-lg text-white text-balance">
+              Order campus favourites, split delivery with friends.
             </h1>
-            <p className="font-body text-body-md text-light-on-surface-variant text-pretty">
-              Order individually or join a follower group order to split the delivery charge.
+            <p className="font-body text-body-md text-white/80 text-pretty">
+              Browse live menus, start a follower-only group run, or check out individually with OTP-verified pickup at
+              your campus meeting spot.
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row lg:flex-col gap-gutter-sm shrink-0">
+            <button
+              type="button"
+              onClick={() => navigate('group-create', { store: cartStore })}
+              className="inline-flex items-center justify-center gap-gutter-xs px-5 py-3 rounded-full bg-[#F7A81B] text-[#2A1700] font-label text-label-lg hover:brightness-105 transition-all cursor-pointer shadow-sm whitespace-nowrap"
+            >
+              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                group_add
+              </span>
+              <span>Start a Group Order</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('group-detail')}
+              className="inline-flex items-center justify-center gap-gutter-xs px-5 py-2.5 rounded-full bg-white/12 text-white border border-white/20 font-label text-label-md hover:bg-white/20 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                groups
+              </span>
+              <span>Open Groups ({openFollowerGroups.length})</span>
+            </button>
+          </div>
+        </section>
+
+        {/* Top Store Switcher & Search Bar */}
+        <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-md mb-gutter-md">
+          <div className="flex flex-col gap-gutter-xs">
+            <h2 className="font-headline text-headline-md text-light-on-surface text-balance">
+              Campus Stores &amp; Menus
+            </h2>
+            <p className="font-body text-body-sm text-light-on-surface-variant text-pretty">
+              Select a store below or search across every active campus kitchen.
             </p>
           </div>
 
@@ -175,7 +221,7 @@ export function CustomerHomePage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search chai, rolls, sandwiches..."
-                className="w-full rounded-full bg-light-surface-container-lowest border border-light-outline-variant pl-10 pr-4 py-2.5 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
+                className="w-full rounded-full bg-light-surface-container-lowest border border-light-outline-variant pl-10 pr-4 py-2.5 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none shadow-xs"
               />
             </div>
           </label>
@@ -193,24 +239,33 @@ export function CustomerHomePage() {
                   setActiveStore(storeRec.name);
                   setSearchQuery('');
                 }}
-                className={`inline-flex items-center gap-gutter-xs px-4 py-2 rounded-full font-label text-label-md transition-colors duration-state-change whitespace-nowrap cursor-pointer ${
+                className={`inline-flex items-center gap-gutter-xs px-4 py-2 rounded-full font-label text-label-md transition-all duration-state-change whitespace-nowrap cursor-pointer ${
                   isSelected
-                    ? 'bg-light-primary text-light-on-primary'
-                    : 'bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low'
+                    ? 'bg-light-primary text-light-on-primary shadow-xs'
+                    : 'bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:border-light-primary hover:bg-light-surface-container-low'
                 }`}
               >
-                {storeRec.name === 'Canteen Express' && (
-                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                    storefront
-                  </span>
-                )}
+                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                  {storeRec.name.toLowerCase().includes('juice')
+                    ? 'local_drink'
+                    : storeRec.name.toLowerCase().includes('mart')
+                    ? 'shopping_basket'
+                    : 'storefront'}
+                </span>
                 <span>{storeRec.name}</span>
+                <span
+                  className={`font-mono text-[11px] px-1.5 py-0.5 rounded-full ${
+                    isSelected ? 'bg-white/15 text-white' : 'bg-light-surface-container text-light-on-surface-variant'
+                  }`}
+                >
+                  ₹{storeRec.deliveryFee}
+                </span>
               </button>
             );
           })}
 
-          <div className="ml-auto hidden sm:flex items-center gap-gutter-xs px-3 py-1.5 rounded-full bg-light-surface-container text-light-on-surface-variant">
-            <span className="material-symbols-outlined text-label-lg" aria-hidden="true">
+          <div className="ml-auto hidden sm:flex items-center gap-gutter-xs px-3.5 py-1.5 rounded-full bg-light-surface-container border border-light-outline-variant/70 text-light-on-surface-variant">
+            <span className="material-symbols-outlined text-label-lg text-light-primary" aria-hidden="true">
               local_shipping
             </span>
             <span className="font-body text-body-sm tabular-nums">
@@ -262,7 +317,7 @@ export function CustomerHomePage() {
                   return (
                     <article
                       key={product.id}
-                      className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden flex flex-col justify-between"
+                      className="h-full rituals-card overflow-hidden flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-light-primary/50"
                     >
                       <button
                         type="button"
@@ -331,10 +386,10 @@ export function CustomerHomePage() {
           </section>
 
           {/* Right 4 Cols: Open Follower Group Orders + Cart Summary */}
-          <aside className="lg:col-span-4 flex flex-col gap-gutter-lg">
+          <aside className="lg:col-span-4 lg:sticky lg:top-24 flex flex-col gap-gutter-lg">
             {/* Open Follower Group Orders */}
             <section
-              className="bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-md"
+              className="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-md shadow-xs"
               aria-label="Open Follower Group Orders"
             >
               <div className="flex items-center justify-between gap-gutter-sm">
@@ -428,7 +483,7 @@ export function CustomerHomePage() {
             {/* Cart & Order Mode Box */}
             <section
               id="your-cart-section"
-              className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-md"
+              className="rituals-card p-gutter-md flex flex-col gap-gutter-md"
               aria-label="Your Cart"
             >
               <div className="flex items-center justify-between">

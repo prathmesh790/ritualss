@@ -61,8 +61,9 @@ export async function registerCustomer({ name, handle, email, password }) {
     emailOtpResendCount: 0,
   });
 
+  let mailResult;
   try {
-    await sendRegistrationOtpEmail({
+    mailResult = await sendRegistrationOtpEmail({
       to: cleanEmail,
       name: user.name,
       otp,
@@ -77,6 +78,7 @@ export async function registerCustomer({ name, handle, email, password }) {
   return {
     user: user.toSafeSession(),
     expiresInSeconds: env.otpExpirySeconds,
+    ...(mailResult?.devOtp ? { devOtp: mailResult.devOtp } : {}),
   };
 }
 
@@ -188,8 +190,9 @@ export async function resendRegistrationOtp({ email }) {
   user.emailOtpAttempts = 0;
   user.emailOtpResendCount = (user.emailOtpResendCount || 0) + 1;
 
+  let mailResult;
   try {
-    await sendRegistrationOtpEmail({
+    mailResult = await sendRegistrationOtpEmail({
       to: cleanEmail,
       name: user.name,
       otp,
@@ -204,6 +207,7 @@ export async function resendRegistrationOtp({ email }) {
   return {
     resendsRemaining: Math.max(0, env.otpMaxResends - user.emailOtpResendCount),
     expiresInSeconds: env.otpExpirySeconds,
+    ...(mailResult?.devOtp ? { devOtp: mailResult.devOtp } : {}),
   };
 }
 

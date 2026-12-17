@@ -299,8 +299,8 @@ interface RitualsContextValue extends BackendState {
     handle: string;
     email: string;
     password: string;
-  }) => Promise<{ ok: boolean; expiresInSeconds?: number; error?: string }>;
-  resendRegistrationOtp: (email: string) => Promise<{ ok: boolean; resendsRemaining?: number; error?: string }>;
+  }) => Promise<{ ok: boolean; expiresInSeconds?: number; devOtp?: string; error?: string }>;
+  resendRegistrationOtp: (email: string) => Promise<{ ok: boolean; resendsRemaining?: number; devOtp?: string; error?: string }>;
   verifyRegistrationOtp: (params: {
     email: string;
     otp: string;
@@ -1035,12 +1035,12 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
     password: string;
   }) => {
     try {
-      const data = await apiRequest<{ expiresInSeconds: number }>('/auth/register', {
+      const data = await apiRequest<{ expiresInSeconds: number; devOtp?: string }>('/auth/register', {
         method: 'POST',
         body: params,
         auth: false,
       });
-      return { ok: true, expiresInSeconds: data.expiresInSeconds };
+      return { ok: true, expiresInSeconds: data.expiresInSeconds, devOtp: data.devOtp };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : 'Registration failed.' };
     }
@@ -1048,12 +1048,12 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
 
   const resendRegistrationOtp = async (email: string) => {
     try {
-      const data = await apiRequest<{ resendsRemaining: number }>('/auth/resend-otp', {
+      const data = await apiRequest<{ resendsRemaining: number; devOtp?: string }>('/auth/resend-otp', {
         method: 'POST',
         body: { email },
         auth: false,
       });
-      return { ok: true, resendsRemaining: data.resendsRemaining };
+      return { ok: true, resendsRemaining: data.resendsRemaining, devOtp: data.devOtp };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : 'Could not resend OTP.' };
     }

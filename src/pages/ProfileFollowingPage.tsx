@@ -84,32 +84,41 @@ export function ProfileFollowingPage() {
   if (!session.authenticated) {
     return (
       <CustomerShell activeNav="following" showCartBadge={false}>
-        <main className="flex-1 max-w-[1280px] w-full mx-auto px-gutter-md md:px-page-margin py-gutter-lg">
-          <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl text-center max-w-xl mx-auto flex flex-col items-center gap-gutter-sm">
-            <span className="material-symbols-outlined text-headline-lg text-light-primary" aria-hidden="true">
-              group
-            </span>
-            <h1 className="font-headline text-headline-md text-light-on-surface">
-              Profile, Following &amp; Alerts
-            </h1>
-            <p className="font-body text-body-md text-light-on-surface-variant text-pretty">
-              Sign in or register as a customer to view your public User ID, follow classmates, and receive live group
-              order alerts.
-            </p>
-            <div className="mt-gutter-xs flex flex-wrap items-center justify-center gap-gutter-sm">
+        <main className="flex-1 max-w-[1280px] w-full mx-auto px-gutter-md md:px-page-margin py-gutter-lg flex flex-col gap-gutter-lg">
+          <div className="rituals-hero-gradient text-white rounded-xl p-gutter-xl shadow-md flex flex-col md:flex-row md:items-center justify-between gap-gutter-lg">
+            <div className="flex flex-col gap-gutter-sm max-w-xl">
+              <span className="w-fit px-3 py-1 rounded-full bg-white/12 text-[#F7A81B] font-label text-label-sm">
+                Campus Network &amp; Alerts
+              </span>
+              <h1 className="font-headline text-headline-lg text-white">
+                Profile, Following &amp; Alerts
+              </h1>
+              <p className="font-body text-body-md text-white/80 text-pretty">
+                Sign in or create a customer account to get your public User ID, follow classmates, and receive live
+                group order alerts.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-gutter-sm shrink-0">
               <button
                 type="button"
                 onClick={() => navigate('login', { returnTo: 'following' })}
-                className="px-5 py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container cursor-pointer"
+                className="px-5 py-2.5 rounded-full bg-[#F7A81B] text-[#2A1700] font-label text-label-md hover:brightness-105 cursor-pointer"
               >
                 Sign in
               </button>
               <button
                 type="button"
                 onClick={() => navigate('register')}
-                className="px-5 py-2.5 rounded-full border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low cursor-pointer"
+                className="px-5 py-2.5 rounded-full bg-white text-[#063B2E] font-label text-label-md hover:bg-white/90 cursor-pointer"
               >
                 Create customer account
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('customer-home')}
+                className="px-5 py-2.5 rounded-full bg-white/12 text-white border border-white/25 font-label text-label-md hover:bg-white/20 cursor-pointer"
+              >
+                Browse Stores
               </button>
             </div>
           </div>

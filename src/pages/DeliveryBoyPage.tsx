@@ -50,10 +50,10 @@ export function DeliveryBoyPage() {
               <button
                 type="button"
                 onClick={() => setActiveTab('assigned')}
-                className={`px-4 py-1.5 rounded-full font-label text-label-sm whitespace-nowrap cursor-pointer ${
+                className={`px-4 py-1.5 rounded-full font-label text-label-sm whitespace-nowrap cursor-pointer transition-colors ${
                   activeTab === 'assigned'
-                    ? 'bg-light-surface-container-lowest text-light-on-surface'
-                    : 'text-light-on-surface-variant'
+                    ? 'bg-light-primary text-light-on-primary shadow-xs'
+                    : 'text-light-on-surface-variant hover:text-light-on-surface'
                 }`}
               >
                 Assigned ({activeDeliveries.length})
@@ -61,10 +61,10 @@ export function DeliveryBoyPage() {
               <button
                 type="button"
                 onClick={() => setActiveTab('history')}
-                className={`px-4 py-1.5 rounded-full font-label text-label-sm whitespace-nowrap cursor-pointer ${
+                className={`px-4 py-1.5 rounded-full font-label text-label-sm whitespace-nowrap cursor-pointer transition-colors ${
                   activeTab === 'history'
-                    ? 'bg-light-surface-container-lowest text-light-on-surface'
-                    : 'text-light-on-surface-variant'
+                    ? 'bg-light-primary text-light-on-primary shadow-xs'
+                    : 'text-light-on-surface-variant hover:text-light-on-surface'
                 }`}
               >
                 Delivery History ({completedDeliveries.length})

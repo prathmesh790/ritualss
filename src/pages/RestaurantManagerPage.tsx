@@ -178,10 +178,10 @@ export function RestaurantManagerPage() {
             <button
               type="button"
               onClick={() => setActiveTab('orders')}
-              className={`px-4 py-2 rounded-full font-label text-label-md whitespace-nowrap cursor-pointer ${
+              className={`px-4 py-2 rounded-full font-label text-label-md whitespace-nowrap cursor-pointer transition-colors ${
                 activeTab === 'orders'
-                  ? 'bg-light-surface-container-lowest text-light-on-surface'
-                  : 'text-light-on-surface-variant'
+                  ? 'bg-light-primary text-light-on-primary shadow-xs'
+                  : 'text-light-on-surface-variant hover:text-light-on-surface'
               }`}
             >
               Incoming Orders ({storeOrders.length})
@@ -189,10 +189,10 @@ export function RestaurantManagerPage() {
             <button
               type="button"
               onClick={() => setActiveTab('menu')}
-              className={`px-4 py-2 rounded-full font-label text-label-md whitespace-nowrap cursor-pointer ${
+              className={`px-4 py-2 rounded-full font-label text-label-md whitespace-nowrap cursor-pointer transition-colors ${
                 activeTab === 'menu'
-                  ? 'bg-light-surface-container-lowest text-light-on-surface'
-                  : 'text-light-on-surface-variant'
+                  ? 'bg-light-primary text-light-on-primary shadow-xs'
+                  : 'text-light-on-surface-variant hover:text-light-on-surface'
               }`}
             >
               Product Catalogue ({storeProducts.length})
@@ -200,10 +200,10 @@ export function RestaurantManagerPage() {
             <button
               type="button"
               onClick={() => setActiveTab('profile')}
-              className={`px-4 py-2 rounded-full font-label text-label-md whitespace-nowrap cursor-pointer ${
+              className={`px-4 py-2 rounded-full font-label text-label-md whitespace-nowrap cursor-pointer transition-colors ${
                 activeTab === 'profile'
-                  ? 'bg-light-surface-container-lowest text-light-on-surface'
-                  : 'text-light-on-surface-variant'
+                  ? 'bg-light-primary text-light-on-primary shadow-xs'
+                  : 'text-light-on-surface-variant hover:text-light-on-surface'
               }`}
             >
               Restaurant Profile
