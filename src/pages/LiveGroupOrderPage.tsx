@@ -491,6 +491,17 @@ export function LiveGroupOrderPage() {
                         ₹{due.toFixed(2)}
                       </span>
                     </div>
+                    {group.participants.length > 1 && (
+                      <div className="flex items-center justify-between text-[11px] text-light-on-surface-variant tabular-nums">
+                        <span>If ordered separately (₹{itemsTotal.toFixed(2)} + ₹{group.deliveryFee.toFixed(2)} del.)</span>
+                        <span className="font-mono">
+                          <span className="line-through">₹{(itemsTotal + group.deliveryFee).toFixed(2)}</span>{' '}
+                          <span className="text-success font-medium">
+                            · saves ₹{Math.max(0, group.deliveryFee - share).toFixed(2)}
+                          </span>
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </article>
               );
@@ -560,11 +571,24 @@ export function LiveGroupOrderPage() {
                   <span className="font-mono text-mono-sm text-light-primary tabular-nums">{shareRangeLabel}</span>
                 </div>
                 <div className="flex items-center justify-between pt-gutter-sm border-t border-light-outline-variant font-title text-title-md text-light-on-surface">
-                  <span>Combined group bill</span>
+                  <span>Combined group bill (1 delivery)</span>
                   <span className="font-mono text-mono-md text-light-primary tabular-nums">
                     ₹{combinedGroupTotal.toFixed(2)}
                   </span>
                 </div>
+                {group.participants.length > 1 && (
+                  <div className="flex items-center justify-between text-[12px] text-light-on-surface-variant tabular-nums">
+                    <span>If {group.participants.length} ordered separately ({group.participants.length}× ₹{group.deliveryFee.toFixed(2)} del.)</span>
+                    <span className="font-mono">
+                      <span className="line-through">
+                        ₹{(combinedItemsTotal + group.participants.length * group.deliveryFee).toFixed(2)}
+                      </span>{' '}
+                      <span className="text-success font-medium">
+                        (-₹{((group.participants.length - 1) * group.deliveryFee).toFixed(2)})
+                      </span>
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="rounded-DEFAULT bg-light-surface-container-low p-gutter-sm font-mono text-[11px] text-light-on-surface-variant tabular-nums">

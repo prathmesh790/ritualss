@@ -563,7 +563,8 @@ export function CustomerHomePage() {
                 </div>
                 {cart.length > 0 && (
                   <p className="font-body text-[11px] text-light-on-surface-variant pt-0.5 tabular-nums">
-                    In a 2-person group: Items ₹{subtotal.toFixed(2)} + Delivery share ₹{(deliveryFee / 2).toFixed(2)} ={' '}
+                    With 1 friend in a group: only 1 delivery charge (₹{deliveryFee.toFixed(2)} ÷ 2 ={' '}
+                    ₹{(deliveryFee / 2).toFixed(2)} each) → your bill is{' '}
                     <strong className="font-medium text-light-primary">
                       ₹{(subtotal + deliveryFee / 2).toFixed(2)}
                     </strong>
