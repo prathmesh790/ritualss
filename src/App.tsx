@@ -105,10 +105,50 @@ function UnauthorizedView({ requiredRoles, currentRole }: { requiredRoles: UserR
   );
 }
 
-function AppRouter() {
-  const { route, session, authReady, redirectToLogin } = useRituals();
+function SessionReconnectView({ route, errorMessage }: { route: AppRoute; errorMessage: string | null }) {
+  const { refreshAllData, redirectToLogin, loadingData } = useRituals();
 
-  const protectedUnauthenticated = authReady && PARTNER_ROUTES.includes(route) && !session.authenticated;
+  return (
+    <div className="min-h-screen flex items-center justify-center p-gutter-md bg-light-surface text-light-on-surface">
+      <div className="max-w-md w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl flex flex-col gap-gutter-md text-center">
+        <div className="w-12 h-12 rounded-full bg-light-surface-container text-light-primary flex items-center justify-center mx-auto">
+          <span className="material-symbols-outlined text-headline-md" aria-hidden="true">
+            cloud_off
+          </span>
+        </div>
+        <h1 className="font-headline text-headline-md text-light-on-surface">Reconnecting to Rituals</h1>
+        <p className="font-body text-body-md text-light-on-surface-variant text-pretty">
+          {errorMessage || 'Unable to verify your active session with the backend server right now.'}
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-gutter-sm pt-gutter-xs">
+          <button
+            type="button"
+            disabled={loadingData}
+            onClick={() => refreshAllData()}
+            className="px-5 py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container disabled:opacity-60 cursor-pointer"
+          >
+            {loadingData ? 'Retrying...' : 'Retry connection'}
+          </button>
+          <button
+            type="button"
+            onClick={() => redirectToLogin(route)}
+            className="px-5 py-2.5 rounded-full border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low cursor-pointer"
+          >
+            Sign in again
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AppRouter() {
+  const { route, session, authReady, sessionVerifyFailed, apiError, redirectToLogin } = useRituals();
+
+  const sessionReconnectNeeded =
+    authReady && PARTNER_ROUTES.includes(route) && !session.authenticated && sessionVerifyFailed;
+  const protectedUnauthenticated =
+    authReady && PARTNER_ROUTES.includes(route) && !session.authenticated && !sessionVerifyFailed;
   const allowedRoles = ROUTE_ALLOWED_ROLES[route];
   const unauthorized = Boolean(allowedRoles && session.authenticated && !allowedRoles.includes(session.role));
 
@@ -119,14 +159,16 @@ function AppRouter() {
   }, [protectedUnauthenticated, route, redirectToLogin]);
 
   useEffect(() => {
-    if (protectedUnauthenticated) {
+    if (sessionReconnectNeeded) {
+      document.title = 'Rituals — Reconnecting';
+    } else if (protectedUnauthenticated) {
       document.title = ROUTE_TITLES.login;
     } else if (unauthorized) {
       document.title = 'Rituals — Unauthorized Panel Access';
     } else {
       document.title = ROUTE_TITLES[route] ?? 'Rituals';
     }
-  }, [route, protectedUnauthenticated, unauthorized]);
+  }, [route, sessionReconnectNeeded, protectedUnauthenticated, unauthorized]);
 
   if (!authReady) {
     return (
@@ -138,6 +180,10 @@ function AppRouter() {
 
   if (route === 'not-found') {
     return <NotFoundView />;
+  }
+
+  if (sessionReconnectNeeded) {
+    return <SessionReconnectView route={route} errorMessage={apiError} />;
   }
 
   if (protectedUnauthenticated) {

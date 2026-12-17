@@ -561,8 +561,9 @@ export function AdminDashboardPage() {
                   </p>
                 ) : (
                   readyOrders.map((ord) => {
+                    const firstActiveStaffId = deliveryStaff.find((s) => s.active)?.id ?? '';
                     const selectedId =
-                      assignChoice[ord.id] ?? ord.assignedDeliveryBoyId ?? deliveryStaff[0]?.id ?? '';
+                      assignChoice[ord.id] ?? ord.assignedDeliveryBoyId ?? firstActiveStaffId;
                     return (
                       <div
                         key={ord.id}
@@ -590,8 +591,9 @@ export function AdminDashboardPage() {
                           </select>
                           <button
                             type="button"
+                            disabled={!selectedId}
                             onClick={() => assignDeliveryBoyToOrder(ord.id, selectedId)}
-                            className="px-3.5 py-1.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm cursor-pointer"
+                            className="px-3.5 py-1.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm disabled:opacity-50 cursor-pointer"
                           >
                             Assign
                           </button>

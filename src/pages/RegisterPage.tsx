@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { BrandMark } from '../components/BrandMark';
 import { useRituals } from '../store/RitualsContext';
 
 const MAX_RESENDS = 3;
@@ -127,9 +128,7 @@ export function RegisterPage() {
           onClick={() => navigate('customer-home')}
           className="flex items-center gap-gutter-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary rounded-DEFAULT cursor-pointer"
         >
-          <span className="w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-title-md">
-            R
-          </span>
+          <BrandMark />
           <span className="font-headline text-title-lg text-light-on-surface">Rituals</span>
         </button>
         <button

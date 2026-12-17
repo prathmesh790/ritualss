@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { BrandMark } from './BrandMark';
 import { useRituals } from '../store/RitualsContext';
 import { AppRoute } from '../types';
 
@@ -62,9 +63,7 @@ export function CustomerShell({ activeNav, showCartBadge = true, onCartClick, ch
               onClick={() => navigate('customer-home')}
               className="flex items-center gap-gutter-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary rounded-DEFAULT cursor-pointer shrink-0"
             >
-              <span className="w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-title-md">
-                R
-              </span>
+              <BrandMark />
               <span className="font-headline text-title-lg text-light-on-surface whitespace-nowrap">Rituals</span>
             </button>
 

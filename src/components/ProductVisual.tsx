@@ -23,9 +23,9 @@ const TONE_STYLES: Record<NonNullable<Product['visualTone']>, { bg: string; icon
     accent: 'text-[#146C2E]',
   },
   mart: {
-    bg: 'bg-gradient-to-br from-[#EDEDF9] via-[#E0E1F4] to-[#D9D9E5]',
+    bg: 'bg-gradient-to-br from-[#EFF5F1] via-[#DCE6E0] to-[#C2D0C8]',
     icon: 'inventory_2',
-    accent: 'text-[#0036B1]',
+    accent: 'text-[#063B2E]',
   },
 };
 

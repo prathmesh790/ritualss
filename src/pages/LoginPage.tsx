@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { useRituals } from '../store/RitualsContext';
+import { BrandMark } from '../components/BrandMark';
+import { ROLE_HOME_ROUTE, useRituals } from '../store/RitualsContext';
 import { UserRole } from '../types';
 
 const ROLE_EMAILS: Record<UserRole, string> = {
@@ -10,7 +11,7 @@ const ROLE_EMAILS: Record<UserRole, string> = {
 };
 
 export function LoginPage() {
-  const { navigate, loginWithCredentials } = useRituals();
+  const { session, navigate, loginWithCredentials } = useRituals();
   const [role, setRole] = useState<UserRole>('customer');
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
@@ -57,12 +58,10 @@ export function LoginPage() {
       <header className="max-w-[1280px] w-full mx-auto flex items-center justify-between gap-gutter-md">
         <button
           type="button"
-          onClick={() => navigate('customer-home')}
+          onClick={() => navigate(session.authenticated ? ROLE_HOME_ROUTE[session.role] : 'customer-home')}
           className="flex items-center gap-gutter-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary rounded-DEFAULT cursor-pointer"
         >
-          <span className="w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-title-md">
-            R
-          </span>
+          <BrandMark />
           <span className="font-headline text-title-lg text-light-on-surface whitespace-nowrap">Rituals</span>
         </button>
 

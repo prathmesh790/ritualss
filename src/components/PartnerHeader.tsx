@@ -1,4 +1,5 @@
 import React from 'react';
+import { BrandMark } from './BrandMark';
 import { useRituals } from '../store/RitualsContext';
 
 interface PartnerHeaderProps {
@@ -15,9 +16,7 @@ export function PartnerHeader({ brandTitle, badgeText, email }: PartnerHeaderPro
       <div className="max-w-[1280px] mx-auto px-gutter-md md:px-page-margin h-16 flex items-center justify-between gap-gutter-md">
         <div className="flex items-center gap-gutter-lg">
           <div className="flex items-center gap-gutter-sm">
-            <span className="w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-title-md">
-              R
-            </span>
+            <BrandMark />
             <span className="font-headline text-title-lg text-light-on-surface whitespace-nowrap">{brandTitle}</span>
           </div>
           {badgeText && (

@@ -8,7 +8,7 @@ import { logger } from './logger.js';
 export async function connectDatabase(uri = env.mongodbUri) {
   mongoose.set('strictQuery', true);
   await mongoose.connect(uri, {
-    serverSelectionTimeoutMS: 5000,
+    serverSelectionTimeoutMS: env.isTest ? 5000 : 10000,
   });
   logger.info('MongoDB connected', { dbName: mongoose.connection.name });
   return mongoose.connection;

@@ -47,6 +47,7 @@ export interface HistoricalGroupRun {
 interface BackendState {
   session: CurrentSession;
   authReady: boolean;
+  sessionVerifyFailed: boolean;
   loadingData: boolean;
   apiError: string | null;
   route: AppRoute;
@@ -381,6 +382,7 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
     return {
       session: GUEST_SESSION,
       authReady: false,
+      sessionVerifyFailed: false,
       loadingData: true,
       apiError: null,
       route: initialLocation.route,
@@ -726,7 +728,7 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
   );
 
   const refreshAllData = useCallback(async () => {
-    setState((prev) => ({ ...prev, loadingData: true, apiError: null }));
+    setState((prev) => ({ ...prev, loadingData: true, apiError: null, sessionVerifyFailed: false }));
     const token = getAuthToken();
     if (!token) {
       try {
@@ -742,6 +744,7 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
         session: GUEST_SESSION,
         cart: loadGuestCart(),
         authReady: true,
+        sessionVerifyFailed: false,
         loadingData: false,
       }));
       return;
@@ -765,7 +768,8 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
       followersCount = Number(me.followersCount ?? 0);
       followingCount = Number(me.followingCount ?? 0);
     } catch (err) {
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+      const isAuthRejected = err instanceof ApiError && (err.status === 401 || err.status === 403);
+      if (isAuthRejected) {
         setAuthToken(null);
       }
       try {
@@ -776,8 +780,9 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
       setState((prev) => ({
         ...prev,
         session: GUEST_SESSION,
-        cart: loadGuestCart(),
+        cart: isAuthRejected ? loadGuestCart() : prev.cart,
         authReady: true,
+        sessionVerifyFailed: !isAuthRejected,
         loadingData: false,
         apiError: err instanceof Error ? err.message : 'Unable to reach backend server.',
       }));
@@ -790,6 +795,7 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
       followersCount,
       followingCount,
       authReady: true,
+      sessionVerifyFailed: false,
     }));
 
     try {
@@ -843,9 +849,13 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
         returnGroupIdRef.current = undefined;
       }
 
+      const validExistingGroupId =
+        activeGroupIdRef.current && groupOrdersRef.current.some((g) => g.id === activeGroupIdRef.current)
+          ? activeGroupIdRef.current
+          : undefined;
       const nextGroupId =
         route === 'group-detail'
-          ? options?.groupId ?? (activeGroupIdRef.current || groupOrdersRef.current[0]?.id || undefined)
+          ? options?.groupId ?? (validExistingGroupId || groupOrdersRef.current[0]?.id || undefined)
           : undefined;
       const targetPath = routeToPath(route, { groupId: nextGroupId });
       syncBrowserHistory(targetPath, options?.replace);
@@ -931,6 +941,7 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       session: nextSession,
+      sessionVerifyFailed: false,
       route: destination,
       activeGroupId: destination === 'group-detail' ? (targetGroupId ?? prev.activeGroupId) : '',
       loadingData: true,
@@ -998,6 +1009,7 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       session: GUEST_SESSION,
+      sessionVerifyFailed: false,
       route: 'login',
       activeGroupId: '',
       cart: [],
@@ -1425,7 +1437,7 @@ export function RitualsProvider({ children }: { children: React.ReactNode }) {
     try {
       await apiRequest(`/restaurant/orders/${orderId}/status`, {
         method: 'PATCH',
-        body: { status: nextStatus, deliveryBoyId: nextStatus === 'Ready for Pickup' ? staffId : undefined },
+        body: { status: nextStatus, deliveryBoyId: nextStatus === 'Ready for Pickup' ? staffId || undefined : undefined },
       });
       await loadRestaurantData();
       return { ok: true };
