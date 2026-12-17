@@ -537,23 +537,38 @@ export function CustomerHomePage() {
                 </ul>
               )}
 
-              <div className="pt-gutter-sm border-t border-light-outline-variant flex flex-col gap-gutter-xs">
+              <div className="pt-gutter-sm border-t border-light-outline-variant bg-light-surface-container-low/70 rounded-DEFAULT p-gutter-sm flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-sm text-light-primary">Bill Calculation</span>
                 <div className="flex items-center justify-between font-body text-body-sm text-light-on-surface-variant">
-                  <span>Items subtotal</span>
-                  <span className="font-mono text-mono-sm tabular-nums">₹{subtotal}</span>
-                </div>
-                <div className="flex items-center justify-between font-body text-body-sm text-light-on-surface-variant">
-                  <span>Platform fee (Admin)</span>
-                  <span className="font-mono text-mono-sm tabular-nums">₹{cart.length > 0 ? platformFee : 0}</span>
+                  <span>Items bill ({cart.reduce((s, i) => s + i.qty, 0)} items)</span>
+                  <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">₹{subtotal.toFixed(2)}</span>
                 </div>
                 <div className="flex items-center justify-between font-body text-body-sm text-light-on-surface-variant">
-                  <span>Delivery (individual)</span>
-                  <span className="font-mono text-mono-sm tabular-nums">₹{cart.length > 0 ? deliveryFee : 0}</span>
+                  <span>+ Platform fee (Admin)</span>
+                  <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">
+                    ₹{(cart.length > 0 ? platformFee : 0).toFixed(2)}
+                  </span>
                 </div>
-                <div className="flex items-center justify-between pt-gutter-xs font-title text-title-md text-light-on-surface">
-                  <span>Individual total</span>
-                  <span className="font-mono text-mono-md text-light-primary tabular-nums">₹{individualTotal}</span>
+                <div className="flex items-center justify-between font-body text-body-sm text-light-on-surface-variant">
+                  <span>+ Delivery charge (individual)</span>
+                  <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">
+                    ₹{(cart.length > 0 ? deliveryFee : 0).toFixed(2)}
+                  </span>
                 </div>
+                <div className="flex items-center justify-between pt-gutter-xs border-t border-light-outline-variant font-title text-title-md text-light-on-surface">
+                  <span>Individual bill total</span>
+                  <span className="font-mono text-mono-md text-light-primary tabular-nums">
+                    ₹{individualTotal.toFixed(2)}
+                  </span>
+                </div>
+                {cart.length > 0 && (
+                  <p className="font-body text-[11px] text-light-on-surface-variant pt-0.5 tabular-nums">
+                    In a 2-person group: Items ₹{subtotal.toFixed(2)} + Delivery share ₹{(deliveryFee / 2).toFixed(2)} ={' '}
+                    <strong className="font-medium text-light-primary">
+                      ₹{(subtotal + deliveryFee / 2).toFixed(2)}
+                    </strong>
+                  </p>
+                )}
               </div>
 
               {confirmedOrderCode && (
@@ -780,21 +795,32 @@ export function CustomerHomePage() {
             </div>
 
             <div className="bg-light-surface-container-low rounded-DEFAULT p-gutter-md flex flex-col gap-gutter-xs font-body text-body-sm">
-              <div className="flex justify-between">
-                <span>Items ({cart.reduce((s, i) => s + i.qty, 0)})</span>
-                <span className="font-mono tabular-nums">₹{subtotal}</span>
+              <span className="font-label text-label-sm text-light-primary mb-0.5">Itemized Bill</span>
+              {cart.map((item) => (
+                <div key={item.productId} className="flex justify-between text-light-on-surface-variant">
+                  <span>
+                    {item.qty}× {item.name} (₹{item.price})
+                  </span>
+                  <span className="font-mono tabular-nums text-light-on-surface">
+                    ₹{(item.qty * item.price).toFixed(2)}
+                  </span>
+                </div>
+              ))}
+              <div className="flex justify-between pt-gutter-xs border-t border-light-outline-variant">
+                <span>Items bill ({cart.reduce((s, i) => s + i.qty, 0)} items)</span>
+                <span className="font-mono tabular-nums">₹{subtotal.toFixed(2)}</span>
               </div>
               <div className="flex justify-between">
-                <span>Additional fee (Admin snapshot)</span>
-                <span className="font-mono tabular-nums">₹{platformFee}</span>
+                <span>+ Additional platform fee (Admin snapshot)</span>
+                <span className="font-mono tabular-nums">₹{platformFee.toFixed(2)}</span>
               </div>
               <div className="flex justify-between">
-                <span>Delivery charge ({cartStore})</span>
-                <span className="font-mono tabular-nums">₹{deliveryFee}</span>
+                <span>+ Delivery charge ({cartStore})</span>
+                <span className="font-mono tabular-nums">₹{deliveryFee.toFixed(2)}</span>
               </div>
               <div className="flex justify-between pt-gutter-xs border-t border-light-outline-variant font-title text-title-md text-light-on-surface">
-                <span>Total payable offline</span>
-                <span className="font-mono text-light-primary tabular-nums">₹{individualTotal}</span>
+                <span>Total bill payable offline</span>
+                <span className="font-mono text-light-primary tabular-nums">₹{individualTotal.toFixed(2)}</span>
               </div>
             </div>
 

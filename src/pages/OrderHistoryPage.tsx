@@ -26,6 +26,11 @@ interface UnifiedOrderCard {
   meetingPoint: string;
   offlinePaymentMode: OfflinePaymentMode;
   itemsList: GroupParticipantItem[];
+  itemsSubtotal: number;
+  deliveryCharge: number;
+  totalGroupDeliveryFee?: number;
+  participantCount?: number;
+  platformFee: number;
   feeBreakdown: string;
   amountLabel: string;
   amountValue: number;
@@ -98,7 +103,10 @@ export function OrderHistoryPage() {
         meetingPoint: o.meetingPoint,
         offlinePaymentMode: o.offlinePaymentMode,
         itemsList: o.items,
-        feeBreakdown: `Items ₹${o.subtotal} + Additional fee ₹${o.platformFee} + Delivery ₹${o.deliveryFee}`,
+        itemsSubtotal: o.subtotal,
+        deliveryCharge: o.deliveryFee,
+        platformFee: o.platformFee,
+        feeBreakdown: `Items ₹${o.subtotal.toFixed(2)} + Additional fee ₹${o.platformFee.toFixed(2)} + Delivery ₹${o.deliveryFee.toFixed(2)}`,
         amountLabel: o.status.includes('Delivered') ? 'Total paid' : 'Offline due',
         amountValue: o.total,
         reorderItems: matchedItems,
@@ -110,6 +118,7 @@ export function OrderHistoryPage() {
       const liveMatch = groupOrders.find((g) => g.id === h.id);
       const isDelivered = h.status === 'delivered';
       const timer = liveMatch ? formatTimeRemaining(liveMatch.deadlineAt, now) : null;
+      const myItemsSubtotal = h.myItems.reduce((sum, item) => sum + item.qty * item.price, 0);
       return {
         id: h.id,
         type: 'group',
@@ -127,7 +136,12 @@ export function OrderHistoryPage() {
         meetingPoint: h.meetingPoint,
         offlinePaymentMode: h.offlinePaymentMode,
         itemsList: h.myItems,
-        feeBreakdown: `Delivery share ₹${h.myDeliveryShare.toFixed(2)} (1/${h.participantCount} of ₹${h.deliveryFee}) · Platform fee snapshot ₹${h.platformFeeSnapshot}`,
+        itemsSubtotal: myItemsSubtotal,
+        deliveryCharge: h.myDeliveryShare,
+        totalGroupDeliveryFee: h.deliveryFee,
+        participantCount: h.participantCount,
+        platformFee: h.platformFeeSnapshot,
+        feeBreakdown: `Items ₹${myItemsSubtotal.toFixed(2)} + Delivery share ₹${h.myDeliveryShare.toFixed(2)} (1/${h.participantCount} of ₹${h.deliveryFee.toFixed(2)})`,
         amountLabel: isDelivered ? 'Total paid' : 'Your share',
         amountValue: h.totalPaid,
         groupId: h.id,
@@ -271,6 +285,21 @@ export function OrderHistoryPage() {
 
                       <h2 className="font-title text-title-lg text-light-on-surface">{order.title}</h2>
                       <p className="font-body text-body-sm text-light-on-surface-variant">{order.summary}</p>
+                      <div className="flex flex-wrap items-center gap-gutter-xs pt-1 font-mono text-[11px] tabular-nums">
+                        <span className="px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface">
+                          Items ₹{order.itemsSubtotal.toFixed(2)}
+                        </span>
+                        {order.type === 'individual' && (
+                          <span className="px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant">
+                            Platform fee ₹{order.platformFee.toFixed(2)}
+                          </span>
+                        )}
+                        <span className="px-2 py-0.5 rounded-full bg-light-surface-container text-light-primary">
+                          {order.type === 'group'
+                            ? `Delivery share ₹${order.deliveryCharge.toFixed(2)} (1/${order.participantCount ?? 1} of ₹${(order.totalGroupDeliveryFee ?? order.deliveryCharge).toFixed(2)})`
+                            : `Delivery ₹${order.deliveryCharge.toFixed(2)}`}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-gutter-sm shrink-0">
@@ -347,28 +376,70 @@ export function OrderHistoryPage() {
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md font-body text-body-sm">
-                        <div>
-                          <span className="font-label text-label-sm text-light-on-surface-variant block mb-1">
-                            Itemized breakdown
+                        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-DEFAULT p-gutter-sm flex flex-col gap-1.5">
+                          <span className="font-label text-label-sm text-light-primary block">
+                            Itemized Bill Receipt
                           </span>
                           <ul className="flex flex-col gap-1">
                             {order.itemsList.map((it, idx) => (
                               <li key={`${it.name}-${idx}`} className="flex justify-between">
                                 <span>
-                                  {it.qty}× {it.name}
+                                  {it.qty}× {it.name}{' '}
+                                  <span className="font-mono text-[11px] text-light-on-surface-variant">
+                                    (₹{it.price.toFixed(2)})
+                                  </span>
                                 </span>
                                 <span className="font-mono tabular-nums">₹{(it.qty * it.price).toFixed(2)}</span>
                               </li>
                             ))}
                           </ul>
+                          <div className="pt-1.5 mt-1 border-t border-light-outline-variant flex flex-col gap-1 text-light-on-surface-variant">
+                            <div className="flex justify-between">
+                              <span>Items bill (subtotal)</span>
+                              <span className="font-mono text-light-on-surface tabular-nums">
+                                ₹{order.itemsSubtotal.toFixed(2)}
+                              </span>
+                            </div>
+                            {order.type === 'individual' ? (
+                              <div className="flex justify-between">
+                                <span>+ Platform fee (Admin)</span>
+                                <span className="font-mono text-light-on-surface tabular-nums">
+                                  ₹{order.platformFee.toFixed(2)}
+                                </span>
+                              </div>
+                            ) : (
+                              <div className="flex justify-between">
+                                <span>Platform fee snapshot</span>
+                                <span className="font-mono tabular-nums">₹{order.platformFee.toFixed(2)}</span>
+                              </div>
+                            )}
+                            <div className="flex justify-between">
+                              <span>
+                                {order.type === 'group'
+                                  ? `+ Delivery share (1/${order.participantCount ?? 1} of ₹${(order.totalGroupDeliveryFee ?? order.deliveryCharge).toFixed(2)})`
+                                  : '+ Delivery charge'}
+                              </span>
+                              <span className="font-mono text-light-on-surface tabular-nums">
+                                ₹{order.deliveryCharge.toFixed(2)}
+                              </span>
+                            </div>
+                            <div className="flex justify-between pt-1.5 border-t border-light-outline-variant font-title text-title-md text-light-on-surface">
+                              <span>{order.amountLabel}</span>
+                              <span className="font-mono text-light-primary tabular-nums">
+                                ₹{order.amountValue.toFixed(2)}
+                              </span>
+                            </div>
+                          </div>
                         </div>
-                        <div className="flex flex-col gap-1">
-                          <span className="font-label text-label-sm text-light-on-surface-variant block">
-                            Payment &amp; Charges Snapshot
+                        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-DEFAULT p-gutter-sm flex flex-col gap-1.5">
+                          <span className="font-label text-label-sm text-light-primary block">
+                            Payment &amp; Handoff Details
                           </span>
                           <span className="text-light-on-surface">Mode: {order.offlinePaymentMode}</span>
                           <span className="text-light-on-surface">Handoff: {order.meetingPoint}</span>
-                          <span className="text-light-on-surface-variant tabular-nums">{order.feeBreakdown}</span>
+                          <span className="text-light-on-surface-variant font-mono text-[12px] tabular-nums pt-1">
+                            {order.feeBreakdown}
+                          </span>
                         </div>
                       </div>
                     </div>

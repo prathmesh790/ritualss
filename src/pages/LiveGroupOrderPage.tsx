@@ -462,7 +462,10 @@ export function LiveGroupOrderPage() {
                         className="flex items-center justify-between font-body text-body-sm text-light-on-surface"
                       >
                         <span>
-                          {item.qty}× {item.name}
+                          {item.qty}× {item.name}{' '}
+                          <span className="text-light-on-surface-variant font-mono text-[11px]">
+                            (₹{item.price.toFixed(2)} each)
+                          </span>
                         </span>
                         <span className="font-mono text-mono-sm tabular-nums">
                           ₹{(item.qty * item.price).toFixed(2)}
@@ -470,11 +473,23 @@ export function LiveGroupOrderPage() {
                       </div>
                     ))}
                     <div className="flex items-center justify-between font-body text-body-sm text-light-on-surface-variant pt-gutter-xs border-t border-light-outline-variant">
+                      <span>Items bill (subtotal)</span>
+                      <span className="font-mono text-mono-sm text-light-on-surface tabular-nums shrink-0">
+                        ₹{itemsTotal.toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between font-body text-body-sm text-light-on-surface-variant">
                       <span>
-                        Equal delivery share (1/{group.participants.length} of ₹{group.deliveryFee}
+                        + Equal delivery share (1/{group.participants.length} of ₹{group.deliveryFee.toFixed(2)}
                         {hasRemainder ? ', +1 paise remainder' : ''})
                       </span>
                       <span className="font-mono text-mono-sm tabular-nums shrink-0">₹{share.toFixed(2)}</span>
+                    </div>
+                    <div className="flex items-center justify-between font-title text-title-md text-light-on-surface pt-gutter-xs border-t border-light-outline-variant">
+                      <span>{isMe ? 'Your total bill' : `${participant.name.split(' ')[0]}'s total bill`}</span>
+                      <span className="font-mono text-mono-md text-light-primary tabular-nums shrink-0">
+                        ₹{due.toFixed(2)}
+                      </span>
                     </div>
                   </div>
                 </article>
@@ -486,10 +501,10 @@ export function LiveGroupOrderPage() {
           <aside className="lg:col-span-4 flex flex-col gap-gutter-lg">
             {/* Fee Split & Combined Total Card */}
             <section
-              className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-md"
+              className="rituals-card p-gutter-md flex flex-col gap-gutter-md"
               aria-label="Fee Split Summary"
             >
-              <h2 className="font-headline text-title-lg text-light-on-surface">Delivery Fee Allocation</h2>
+              <h2 className="font-headline text-title-lg text-light-on-surface">Group Bill &amp; Delivery Split</h2>
 
               <div className="bg-success-container text-on-success-container rounded-DEFAULT p-gutter-sm flex items-center gap-gutter-sm">
                 <span className="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">
@@ -501,26 +516,52 @@ export function LiveGroupOrderPage() {
                 </p>
               </div>
 
+              {/* Each Participant's Bill Summary */}
+              <div className="rounded-DEFAULT bg-light-surface-container-low p-gutter-sm flex flex-col gap-1.5">
+                <span className="font-label text-label-sm text-light-primary">Each Participant&apos;s Bill</span>
+                {group.participants.map((p, idx) => {
+                  const pItems = p.items.reduce((s, i) => s + i.qty * i.price, 0);
+                  const pShare = shares[idx] ?? 0;
+                  const pTotal = pItems + pShare;
+                  return (
+                    <div
+                      key={`${p.handle}-bill`}
+                      className="flex items-center justify-between gap-gutter-xs font-body text-body-sm"
+                    >
+                      <span className="truncate text-light-on-surface">
+                        {p.name.split(' ')[0]}{' '}
+                        <span className="font-mono text-[11px] text-light-on-surface-variant">
+                          (₹{pItems.toFixed(2)} + ₹{pShare.toFixed(2)})
+                        </span>
+                      </span>
+                      <span className="font-mono text-mono-sm text-light-on-surface tabular-nums shrink-0">
+                        ₹{pTotal.toFixed(2)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
               <div className="flex flex-col gap-gutter-xs font-body text-body-sm text-light-on-surface-variant">
                 <div className="flex items-center justify-between">
-                  <span>Combined items ({totalItemsCount})</span>
+                  <span>Combined items bill ({totalItemsCount} items)</span>
                   <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">
                     ₹{combinedItemsTotal.toFixed(2)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span>Total delivery charge ({totalPaise} paise)</span>
+                  <span>+ Total delivery charge ({totalPaise} paise)</span>
                   <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">
                     ₹{group.deliveryFee.toFixed(2)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span>Split across {group.participants.length} participants</span>
+                  <span>Delivery split ({group.participants.length} participants)</span>
                   <span className="font-mono text-mono-sm text-light-primary tabular-nums">{shareRangeLabel}</span>
                 </div>
                 <div className="flex items-center justify-between pt-gutter-sm border-t border-light-outline-variant font-title text-title-md text-light-on-surface">
-                  <span>Combined group total</span>
-                  <span className="font-mono text-mono-md text-light-on-surface tabular-nums">
+                  <span>Combined group bill</span>
+                  <span className="font-mono text-mono-md text-light-primary tabular-nums">
                     ₹{combinedGroupTotal.toFixed(2)}
                   </span>
                 </div>

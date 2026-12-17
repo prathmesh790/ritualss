@@ -311,18 +311,41 @@ export function CreateGroupOrderPage() {
               </div>
             )}
 
-            <div className="pt-gutter-sm border-t border-light-outline-variant flex flex-col gap-gutter-xs font-body text-body-sm text-light-on-surface-variant">
+            <div className="pt-gutter-sm border-t border-light-outline-variant bg-light-surface-container-low rounded-DEFAULT p-gutter-md flex flex-col gap-gutter-xs font-body text-body-sm text-light-on-surface-variant">
+              <span className="font-label text-label-sm text-light-primary">Host Bill Calculation</span>
               <div className="flex items-center justify-between">
-                <span>Your items subtotal</span>
+                <span>Your items bill ({itemsToDisplay.reduce((s, i) => s + i.qty, 0)} items)</span>
                 <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">₹{subtotal.toFixed(2)}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span>Platform fee (Admin)</span>
-                <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">₹{platformFee.toFixed(2)}</span>
+                <span>+ Delivery charge (split equally)</span>
+                <span className="font-mono text-mono-sm text-light-primary tabular-nums">
+                  ₹{deliveryFee.toFixed(2)} max
+                </span>
               </div>
               <div className="flex items-center justify-between">
-                <span>Delivery fee (split equally as friends join)</span>
-                <span className="font-mono text-mono-sm text-light-primary tabular-nums">₹{deliveryFee.toFixed(2)} max</span>
+                <span>Platform fee snapshot (recorded on group)</span>
+                <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">₹{platformFee.toFixed(2)}</span>
+              </div>
+              <div className="flex items-center justify-between pt-gutter-xs border-t border-light-outline-variant font-title text-title-md text-light-on-surface">
+                <span>Your bill (if solo)</span>
+                <span className="font-mono text-mono-md text-light-primary tabular-nums">
+                  ₹{(subtotal + deliveryFee).toFixed(2)}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-gutter-xs pt-1 text-[11px] tabular-nums">
+                <div className="rounded-DEFAULT bg-light-surface-container-lowest border border-light-outline-variant px-2.5 py-1.5">
+                  <span className="block text-light-on-surface-variant">With 2 participants</span>
+                  <span className="font-mono text-light-primary">
+                    ₹{(subtotal + deliveryFee / 2).toFixed(2)} (₹{(deliveryFee / 2).toFixed(2)} del.)
+                  </span>
+                </div>
+                <div className="rounded-DEFAULT bg-light-surface-container-lowest border border-light-outline-variant px-2.5 py-1.5">
+                  <span className="block text-light-on-surface-variant">With 3 participants</span>
+                  <span className="font-mono text-light-primary">
+                    ₹{(subtotal + deliveryFee / 3).toFixed(2)} (₹{(deliveryFee / 3).toFixed(2)} del.)
+                  </span>
+                </div>
               </div>
             </div>
 
